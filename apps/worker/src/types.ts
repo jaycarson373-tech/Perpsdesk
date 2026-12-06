@@ -6,8 +6,12 @@ export interface MarketSnapshot {
   symbol: string; // normalized base ticker, e.g. "BTC"
   markPx: number;
   midPx: number;
-  fundingHourly: number; // + = longs pay shorts
+  fundingHourly: number; // + = longs pay shorts. ALWAYS normalized to 1h — use toHourly() in adapters.
+  fundingIntervalHours: number; // venue's settlement interval (1, 4, 8...) — raw rate = fundingHourly * this
+  nextFundingTs?: number;
   nextFundingHourly?: number;
+  /** false for stock/RWA perps outside market hours (funding and prices behave differently). */
+  marketOpen?: boolean;
   openInterestUsd?: number;
   volume24hUsd?: number;
   ts: number;

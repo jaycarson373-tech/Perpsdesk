@@ -30,6 +30,7 @@ export const pacifica: VenueAdapter = {
         markPx: mark,
         midPx: n(p.mid),
         fundingHourly: n(p.funding),
+        fundingIntervalHours: 1,
         nextFundingHourly: n(p.next_funding),
         openInterestUsd: n(p.open_interest) * mark,
         volume24hUsd: n(p.volume_24h),

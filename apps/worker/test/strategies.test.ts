@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { scanFundingArb } from "../src/strategies/fundingArb.js";
+import { FundingHistory, toHourly } from "../src/strategies/fundingHistory.js";
+import { execCost, walk } from "../src/strategies/execCost.js";
 import { scanSpreadArb } from "../src/strategies/spreadArb.js";
 import { computeQuotes, simulateFills } from "../src/strategies/marketMaker.js";
 import type { MarketSnapshot, OrderBook } from "../src/types.js";
 
-const m = (venue: string, symbol: string, fundingHourly: number, markPx = 100): MarketSnapshot => ({ venue, symbol, markPx, midPx: markPx, fundingHourly, ts: 0, openInterestUsd: 1e6 });
+const m = (venue: string, symbol: string, fundingHourly: number, markPx = 100, fundingIntervalHours = 1): MarketSnapshot => ({ venue, symbol, markPx, midPx: markPx, fundingHourly, fundingIntervalHours, ts: 0, openInterestUsd: 1e6 });
 
 describe("funding arb", () => {
   it("shorts the high-funding venue and longs the low one", () => {
@@ -55,5 +57,35 @@ describe("market maker", () => {
   it("fills a bid when the next book trades through it", () => {
     const q = computeQuotes(book("pacifica", 99, 101), 0, p)!;
     expect(simulateFills(q, book("pacifica", 98, q.bidPx - 0.01))).toEqual([{ side: "buy", px: q.bidPx, size: 1 }]);
+  });
+});
+
+describe("funding normalization + realism", () => {
+  it("compares rates per hour, not raw across intervals", () => {
+    // 4h venue at -0.20% raw == -0.05%/h; 1h venue at -0.05%/h. Raw diff looks like 0.15% — real spread is 0.
+    const opps = scanFundingArb([m("a", "ERA", toHourly(-0.002, 4), 100, 4), m("b", "ERA", toHourly(-0.0005, 1), 100, 1)], 72);
+    expect(opps.every((o) => Math.abs(o.spreadHourly) < 1e-12)).toBe(true);
+  });
+  it("ranks on realized 24h funding when a snapshot spikes", () => {
+    const h = new FundingHistory();
+    const now = 10 * 24 * 3_600_000;
+    for (let t = now - 24 * 3_600_000; t <= now; t += 3_600_000) { h.record("hyperliquid", "SOL", 0.00005, t); h.record("lighter", "SOL", 0, t); }
+    const [o] = scanFundingArb([m("hyperliquid", "SOL", 0.001), m("lighter", "SOL", 0)], { history: h, now, holdHours: 72 });
+    expect(o.spreadHourly).toBeCloseTo(0.001);
+    expect(o.realized24hHourly).toBeCloseTo(0.00005, 6);
+    expect(o.rankHourly).toBeCloseTo(0.00005, 6);
+    expect(o.flags).toContain("snapshot spike (24h realized much lower)");
+  });
+  it("charges bid/ask and slippage at size", () => {
+    const bk = { venue: "pacifica", symbol: "SOL", bids: [[99.9, 1], [99.5, 10]] as [number, number][], asks: [[100.1, 1], [100.5, 10]] as [number, number][], ts: 0 };
+    expect(walk(bk.asks, 50).complete).toBe(true);
+    const c = execCost(bk, 500)!;
+    expect(c.halfSpreadFrac).toBeCloseTo(0.001, 4);
+    expect(c.buySlipFrac).toBeGreaterThan(0);
+    expect(execCost(bk, 1e6)!.fillable).toBe(false);
+    const costs = new Map([["pacifica:SOL", c], ["lighter:SOL", c]]);
+    const [withCost] = scanFundingArb([m("pacifica", "SOL", 0.0003), m("lighter", "SOL", 0)], { costs, holdHours: 72 });
+    const [noCost] = scanFundingArb([m("pacifica", "SOL", 0.0003), m("lighter", "SOL", 0)], 72);
+    expect(withCost.netApr).toBeLessThan(noCost.netApr);
   });
 });

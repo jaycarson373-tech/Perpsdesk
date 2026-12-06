@@ -30,6 +30,7 @@ export const lighter: VenueAdapter = {
         markPx: px,
         midPx: px,
         fundingHourly: rates.get(d.market_id) ?? 0,
+        fundingIntervalHours: 1, // verify: Lighter settles hourly
         openInterestUsd: n(d.open_interest) * px,
         volume24hUsd: n(d.daily_quote_token_volume),
         ts,

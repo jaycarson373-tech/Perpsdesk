@@ -1,5 +1,7 @@
 import { CONFIG, VENUES } from "../config.js";
 import type { MarketSnapshot } from "../types.js";
+import type { ExecCost } from "./execCost.js";
+import type { FundingHistory } from "./fundingHistory.js";
 
 export interface FundingArbOpportunity {
   symbol: string;
@@ -7,24 +9,55 @@ export interface FundingArbOpportunity {
   longVenue: string; // venue with the LOWER funding: we long there
   shortFundingHourly: number;
   longFundingHourly: number;
-  spreadHourly: number;
-  grossApr: number;
-  feeCostFrac: number; // round trip, both legs, as a fraction of notional
-  netApr: number; // gross APR minus fees amortized over holdHours
+  shortIntervalHours: number;
+  longIntervalHours: number;
+  nextFundingTs?: number; // earliest next settlement across the two legs
+  spreadHourly: number; // snapshot, interval-normalized
+  realized24hHourly?: number; // what this pair actually paid over the last 24h
+  realized7dHourly?: number;
+  rankHourly: number; // the spread used for ranking (conservative: min of snapshot and realized 24h when known)
+  grossApr: number; // rankHourly annualized
+  feeCostFrac: number; // taker fees, open + close, both legs
+  execCostFrac: number; // bid/ask + slippage at size, open + close, both legs (0 when books unknown)
+  netApr: number;
   breakevenHours: number;
   basisBps: number; // short-leg price premium over long leg; + helps, - hurts on entry
   minOiUsd: number;
+  fillable: boolean;
+  flags: string[];
+}
+
+export interface ScanOptions {
+  holdHours?: number;
+  history?: FundingHistory;
+  costs?: Map<string, ExecCost>; // key `${venue}:${symbol}`
+  now?: number;
 }
 
 const HOURS_PER_YEAR = 24 * 365;
+const DAY = 24 * 3_600_000;
 
-/** Rank every cross-venue funding spread for every symbol listed on 2+ venues. */
-export function scanFundingArb(markets: MarketSnapshot[], holdHours = CONFIG.fundingArb.holdHours): FundingArbOpportunity[] {
+/**
+ * Ranks every cross-venue funding spread. Rates are compared per HOUR, never raw:
+ * a 4h venue at -0.20% and a 1h venue at -0.05% are the same rate (-0.05%/h), not a 0.15% spread.
+ */
+export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | number = {}): FundingArbOpportunity[] {
+  const o: ScanOptions = typeof opts === "number" ? { holdHours: opts } : opts;
+  const holdHours = o.holdHours ?? CONFIG.fundingArb.holdHours;
+  const now = o.now ?? Date.now();
+
   const bySymbol = new Map<string, MarketSnapshot[]>();
   for (const m of markets) {
     if (!Number.isFinite(m.fundingHourly) || !Number.isFinite(m.markPx)) continue;
     (bySymbol.get(m.symbol) ?? bySymbol.set(m.symbol, []).get(m.symbol)!).push(m);
   }
+
+  const realized = (hi: MarketSnapshot, lo: MarketSnapshot, windowMs: number) => {
+    if (!o.history) return undefined;
+    const a = o.history.avg(hi.venue, hi.symbol, windowMs, now), b = o.history.avg(lo.venue, lo.symbol, windowMs, now);
+    if (!a || !b || Math.min(a.coverage, b.coverage) < 0.5) return undefined; // not enough observed history
+    return a.hourly - b.hourly;
+  };
 
   const out: FundingArbOpportunity[] = [];
   for (const [symbol, ms] of bySymbol) {
@@ -33,23 +66,44 @@ export function scanFundingArb(markets: MarketSnapshot[], holdHours = CONFIG.fun
       for (const lo of ms) {
         if (hi.venue === lo.venue || hi.fundingHourly <= lo.fundingHourly) continue;
         const spreadHourly = hi.fundingHourly - lo.fundingHourly;
-        // Taker in + taker out on both legs.
+        const r24 = realized(hi, lo, DAY), r7 = realized(hi, lo, 7 * DAY);
+        const rankHourly = r24 === undefined ? spreadHourly : Math.min(spreadHourly, r24);
+
         const feeCostFrac = 2 * ((VENUES[hi.venue]?.takerFee ?? 0.0005) + (VENUES[lo.venue]?.takerFee ?? 0.0005));
-        const grossApr = spreadHourly * HOURS_PER_YEAR;
-        const netApr = (spreadHourly * holdHours - feeCostFrac) * (HOURS_PER_YEAR / holdHours);
+        const ch = o.costs?.get(`${hi.venue}:${symbol}`), cl = o.costs?.get(`${lo.venue}:${symbol}`);
+        // Short leg: sell to open, buy to close. Long leg: buy to open, sell to close. Each crosses half the spread both ways.
+        const execCostFrac = (ch ? 2 * ch.halfSpreadFrac + ch.sellSlipFrac + ch.buySlipFrac : 0) + (cl ? 2 * cl.halfSpreadFrac + cl.buySlipFrac + cl.sellSlipFrac : 0);
+        const totalCost = feeCostFrac + execCostFrac;
+
+        const flags: string[] = [];
+        if (hi.marketOpen === false || lo.marketOpen === false) flags.push("market closed");
+        if (r24 !== undefined && r24 < spreadHourly * 0.5) flags.push("snapshot spike (24h realized much lower)");
+        if ((ch && !ch.fillable) || (cl && !cl.fillable)) flags.push("thin book at size");
+        if (hi.fundingIntervalHours !== lo.fundingIntervalHours) flags.push(`mixed intervals ${hi.fundingIntervalHours}h/${lo.fundingIntervalHours}h`);
+
+        const nexts = [hi.nextFundingTs, lo.nextFundingTs].filter((x): x is number => !!x);
         out.push({
           symbol,
           shortVenue: hi.venue,
           longVenue: lo.venue,
           shortFundingHourly: hi.fundingHourly,
           longFundingHourly: lo.fundingHourly,
+          shortIntervalHours: hi.fundingIntervalHours,
+          longIntervalHours: lo.fundingIntervalHours,
+          nextFundingTs: nexts.length ? Math.min(...nexts) : undefined,
           spreadHourly,
-          grossApr,
+          realized24hHourly: r24,
+          realized7dHourly: r7,
+          rankHourly,
+          grossApr: rankHourly * HOURS_PER_YEAR,
           feeCostFrac,
-          netApr,
-          breakevenHours: feeCostFrac / spreadHourly,
+          execCostFrac,
+          netApr: (rankHourly * holdHours - totalCost) * (HOURS_PER_YEAR / holdHours),
+          breakevenHours: rankHourly > 0 ? totalCost / rankHourly : Infinity,
           basisBps: ((hi.markPx - lo.markPx) / lo.markPx) * 1e4,
           minOiUsd: Math.min(hi.openInterestUsd ?? 0, lo.openInterestUsd ?? 0),
+          fillable: !flags.includes("thin book at size"),
+          flags,
         });
       }
     }
@@ -58,4 +112,4 @@ export function scanFundingArb(markets: MarketSnapshot[], holdHours = CONFIG.fun
 }
 
 export const actionableFundingArb = (opps: FundingArbOpportunity[]) =>
-  opps.filter((o) => o.netApr >= CONFIG.fundingArb.minNetApr && o.basisBps > -15);
+  opps.filter((o) => o.netApr >= CONFIG.fundingArb.minNetApr && o.basisBps > -15 && o.fillable && !o.flags.includes("market closed"));

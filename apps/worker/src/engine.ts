@@ -5,7 +5,9 @@ import { Ledger, type AccountBook } from "./exec/ledger.js";
 import { paperExecute, paperMakerFill, type RiskContext } from "./exec/executor.js";
 import { SignalBook } from "./fsvo/signals.js";
 import { readJson, writeJson } from "./store/store.js";
+import { execCost, type ExecCost } from "./strategies/execCost.js";
 import { actionableFundingArb, scanFundingArb, type FundingArbOpportunity } from "./strategies/fundingArb.js";
+import { FundingHistory } from "./strategies/fundingHistory.js";
 import { computeQuotes, defaultMMParams, simulateFills, type Quotes } from "./strategies/marketMaker.js";
 import { actionableSpreadArb, scanSpreadArb, type SpreadArbOpportunity } from "./strategies/spreadArb.js";
 import type { MarketSnapshot, OrderBook, OrderIntent, Side, VenueAdapter } from "./types.js";
@@ -32,6 +34,7 @@ export class Desk {
   errors: Record<string, string> = {};
   tickCount = 0;
   weekFeesStart = 0;
+  fundingHistory = FundingHistory.fromJSON(readJson("funding_history", {}));
 
   constructor(private venues: VenueAdapter[]) {
     const saved = readJson<Record<string, AccountBook>>("ledger", {});
@@ -105,10 +108,15 @@ export class Desk {
     const prevBooks = this.books;
     this.books = [];
 
-    // 3. Funding arb scan, then books for the most relevant multi-venue symbols
-    this.fundingOpps = scanFundingArb(this.markets);
-    const symbols = [...new Set([...FSVO_SYMBOLS, ...this.fundingOpps.map((o) => o.symbol)])].slice(0, MAX_BOOK_SYMBOLS);
+    // 3. Record funding history, pre-rank, fetch books for the top symbols, then re-rank with execution costs
+    for (const m of this.markets) this.fundingHistory.record(m.venue, m.symbol, m.fundingHourly, m.ts);
+    const pre = scanFundingArb(this.markets, { history: this.fundingHistory });
+    const symbols = [...new Set([...FSVO_SYMBOLS, ...pre.map((o) => o.symbol)])].slice(0, MAX_BOOK_SYMBOLS);
     await Promise.all(this.venues.flatMap((v) => symbols.filter((s) => this.markOf(v.id, s)).map((s) => this.getBook(v.id, s))));
+    const costs = new Map<string, ExecCost>();
+    const legUsd = Number(process.env.FA_LEG_NOTIONAL_USD ?? 150);
+    for (const b of this.books) { const c = execCost(b, legUsd); if (c) costs.set(`${b.venue}:${b.symbol}`, c); }
+    this.fundingOpps = scanFundingArb(this.markets, { history: this.fundingHistory, costs });
     this.spreadOpps = scanSpreadArb(this.books);
 
     // 4. Funding accrual on open positions
@@ -128,6 +136,7 @@ export class Desk {
     }
 
     writeJson("ledger", Object.fromEntries(this.ledger.books));
+    if (this.tickCount % 12 === 0) writeJson("funding_history", this.fundingHistory.toJSON());
   }
 
   /* ---------------- strategies ---------------- */

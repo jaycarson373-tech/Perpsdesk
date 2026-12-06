@@ -33,6 +33,7 @@ export const hyperliquid: VenueAdapter = {
         markPx: mark,
         midPx: c.midPx ? n(c.midPx) : mark,
         fundingHourly: n(c.funding),
+        fundingIntervalHours: 1,
         openInterestUsd: n(c.openInterest) * mark,
         volume24hUsd: n(c.dayNtlVlm),
         ts,

@@ -12,6 +12,8 @@ export function createMockVenue(id: string, seed: number, priceSkewBps = 0): Ven
   const r = rng(seed);
   const px = new Map(Object.entries(SYMBOLS).map(([s, p]) => [s, p * (1 + priceSkewBps / 1e4)]));
   const funding = new Map(Object.keys(SYMBOLS).map((s) => [s, (r() - 0.45) * 0.0002]));
+  // Mixed settlement intervals, like real venues (1h DEXs vs 4h/8h CEX-style).
+  const interval = new Map(Object.keys(SYMBOLS).map((s) => [s, [1, 1, 4, 8][Math.floor(r() * 4)]]));
 
   const step = () => {
     for (const [s, p] of px) px.set(s, p * (1 + (r() - 0.5) * 0.002));
@@ -29,6 +31,8 @@ export function createMockVenue(id: string, seed: number, priceSkewBps = 0): Ven
         markPx: p,
         midPx: p,
         fundingHourly: funding.get(symbol)!,
+        fundingIntervalHours: interval.get(symbol)!,
+        nextFundingTs: Math.ceil(ts / (interval.get(symbol)! * 3_600_000)) * interval.get(symbol)! * 3_600_000,
         openInterestUsd: 1e6 + r() * 5e7,
         volume24hUsd: 1e6 + r() * 2e8,
         ts,
