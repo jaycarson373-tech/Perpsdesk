@@ -1,0 +1,10 @@
+{
+  "name": "perps-desk",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:worker": "npm run dev -w apps/worker",
+    "dev:web": "npm run dev -w apps/web",
+    "test": "npm test -w apps/worker"
+  }
+}
