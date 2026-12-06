@@ -18,3 +18,26 @@ API: GET /api/state, POST /api/kill, POST /webhook/tradingview, GET|POST /api/po
 - **Realized, not snapshot.** Funding is sampled every tick; ranking uses the lower of the current spread and what the pair actually paid over the last 24h. Spikes are flagged.
 - **Real execution cost.** Net APR subtracts taker fees plus bid/ask spread and slippage at the target leg size (`FA_LEG_NOTIONAL_USD`), for open and close on both legs. Thin books are skipped.
 - **Market hours.** Stock/RWA perps flagged `marketOpen: false` are not traded.
+
+## Points mode
+Set `FARM_VENUES=pacifica,lighter`. Hedged funding/spread trades become allowed at a small expected cost when one leg sits on a farmed venue
+(`POINTS_MAX_COST_APR`, default 10%/yr; `POINTS_MAX_COST_BPS` for spread arb, default 3 bps). Profit trades always come first.
+`POINTS_ROTATE_HOURS` closes and reopens funding pairs to generate volume.
+
+## Tick recorder
+```
+npm run record -w apps/worker -- --venues hyperliquid,pacifica,lighter --symbols BTC,ETH,SOL
+```
+Websocket L2 books, BBO (Hyperliquid) and trades -> `data/ticks/<venue>/<symbol>/<date>/<hour>.jsonl.gz`.
+Auto-reconnect with backoff, keepalive pings, stale watchdog, and explicit `gap` records so backtests know where data is missing.
+Run it 24/7 on a server near the venues. Pacifica's websocket message format must be verified on first run (see `recorder/feeds.ts`).
+
+## Backtester
+```
+npm run backtest -w apps/worker -- --strategy spread --venues hyperliquid,lighter --symbols BTC --from 2026-12-07 --to 2026-12-08
+npm run backtest -w apps/worker -- --strategy mm --venues pacifica --symbols SOL --half-spread 2
+npm run backtest -w apps/worker -- --synthetic ...   # generated data, no recordings needed
+```
+Pessimistic by default: 150 ms order latency, taker fees + book walk + 1 bp extra slippage, 2% hedge-leg failure,
+maker fills only on trades printing THROUGH the quote (30% of their size), books go stale on gaps.
+Key output: **cost per $1M of volume** — what it costs to farm points on each venue.

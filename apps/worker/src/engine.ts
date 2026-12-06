@@ -149,11 +149,15 @@ export class Desk {
     for (const p of [...this.fundingPairs]) {
       const s = this.markOf(p.shortVenue, p.symbol), l = this.markOf(p.longVenue, p.symbol);
       if (!s || !l) continue;
-      if (s.fundingHourly - l.fundingHourly <= 0) {
+      const rotate = CONFIG.points.rotateHours > 0 && Date.now() - p.openedAt > CONFIG.points.rotateHours * 3_600_000;
+      const opp = this.fundingOpps.find((o) => o.symbol === p.symbol && o.shortVenue === p.shortVenue && o.longVenue === p.longVenue);
+      const stillWorth = opp?.mode != null;
+      const flipped = s.fundingHourly - l.fundingHourly <= 0;
+      if ((flipped && !stillWorth) || rotate) {
         const sz = Math.abs(this.ledger.position(p.shortAcct, p.symbol).sizeBase);
         const lz = Math.abs(this.ledger.position(p.longAcct, p.symbol).sizeBase);
-        if (sz) await this.market(p.shortAcct, p.shortVenue, p.symbol, "buy", sz, "funding_arb", "close: spread flipped", true);
-        if (lz) await this.market(p.longAcct, p.longVenue, p.symbol, "sell", lz, "funding_arb", "close: spread flipped", true);
+        if (sz) await this.market(p.shortAcct, p.shortVenue, p.symbol, "buy", sz, "funding_arb", rotate ? "close: points rotation" : "close: spread flipped", true);
+        if (lz) await this.market(p.longAcct, p.longVenue, p.symbol, "sell", lz, "funding_arb", rotate ? "close: points rotation" : "close: spread flipped", true);
         this.fundingPairs = this.fundingPairs.filter((x) => x !== p);
         this.log(`funding arb closed ${p.symbol} ${p.shortVenue}/${p.longVenue}`);
       }
@@ -169,8 +173,8 @@ export class Desk {
       const [sa, la] = pair;
       const px = this.markOf(o.shortVenue, o.symbol)!.markPx;
       const size = Math.min(sa.variant.sizeUsd, la.variant.sizeUsd) * Math.min(sa.variant.leverage, la.variant.leverage) / px;
-      const okS = await this.market(sa.id, o.shortVenue, o.symbol, "sell", size, "funding_arb", `open: net APR ${(o.netApr * 100).toFixed(1)}%`);
-      const okL = okS && (await this.market(la.id, o.longVenue, o.symbol, "buy", size, "funding_arb", `open: net APR ${(o.netApr * 100).toFixed(1)}%`));
+      const okS = await this.market(sa.id, o.shortVenue, o.symbol, "sell", size, "funding_arb", `open (${o.mode}): net APR ${(o.netApr * 100).toFixed(1)}%`);
+      const okL = okS && (await this.market(la.id, o.longVenue, o.symbol, "buy", size, "funding_arb", `open (${o.mode}): net APR ${(o.netApr * 100).toFixed(1)}%`));
       if (okS && !okL) await this.market(sa.id, o.shortVenue, o.symbol, "buy", size, "funding_arb", "unwind: hedge leg failed", true);
       if (okS && okL) {
         this.fundingPairs.push({ symbol: o.symbol, shortAcct: sa.id, longAcct: la.id, shortVenue: o.shortVenue, longVenue: o.longVenue, openedAt: Date.now() });
@@ -203,8 +207,8 @@ export class Desk {
       const seller = sa.find((a) => a.venue === o.sellVenue && !busy.has(a.id));
       if (!buyer || !seller) continue;
       const size = Math.min(o.maxSizeBase, (Math.min(buyer.variant.sizeUsd, seller.variant.sizeUsd) * buyer.variant.leverage) / o.buyPx);
-      const ok1 = await this.market(buyer.id, o.buyVenue, o.symbol, "buy", size, "spread_arb", `open: ${o.netBps.toFixed(1)} bps net`);
-      const ok2 = ok1 && (await this.market(seller.id, o.sellVenue, o.symbol, "sell", size, "spread_arb", `open: ${o.netBps.toFixed(1)} bps net`));
+      const ok1 = await this.market(buyer.id, o.buyVenue, o.symbol, "buy", size, "spread_arb", `open (${o.mode}): ${o.netBps.toFixed(1)} bps net`);
+      const ok2 = ok1 && (await this.market(seller.id, o.sellVenue, o.symbol, "sell", size, "spread_arb", `open (${o.mode}): ${o.netBps.toFixed(1)} bps net`));
       if (ok1 && !ok2) await this.market(buyer.id, o.buyVenue, o.symbol, "sell", size, "spread_arb", "unwind: hedge leg failed", true);
       if (ok1 && ok2) { this.spreadPairs.push({ symbol: o.symbol, buyAcct: buyer.id, sellAcct: seller.id, buyVenue: o.buyVenue, sellVenue: o.sellVenue, openedAt: Date.now() }); busy.add(buyer.id).add(seller.id); }
     }

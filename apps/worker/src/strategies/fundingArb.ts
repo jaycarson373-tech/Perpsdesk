@@ -24,6 +24,10 @@ export interface FundingArbOpportunity {
   basisBps: number; // short-leg price premium over long leg; + helps, - hurts on entry
   minOiUsd: number;
   fillable: boolean;
+  /** One leg is on a venue we're farming (CONFIG.points.farmVenues). */
+  pointsEligible: boolean;
+  /** Why it's actionable: "profit", "points", or null. */
+  mode: "profit" | "points" | null;
   flags: string[];
 }
 
@@ -103,13 +107,24 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
           basisBps: ((hi.markPx - lo.markPx) / lo.markPx) * 1e4,
           minOiUsd: Math.min(hi.openInterestUsd ?? 0, lo.openInterestUsd ?? 0),
           fillable: !flags.includes("thin book at size"),
+          pointsEligible: CONFIG.points.farmVenues.includes(hi.venue) || CONFIG.points.farmVenues.includes(lo.venue),
+          mode: null,
           flags,
         });
       }
     }
   }
+  for (const x of out) x.mode = classify(x);
   return out.sort((a, b) => b.netApr - a.netApr);
 }
 
+function classify(o: FundingArbOpportunity): FundingArbOpportunity["mode"] {
+  if (!o.fillable || o.flags.includes("market closed") || o.basisBps <= -15) return null;
+  if (o.netApr >= CONFIG.fundingArb.minNetApr) return "profit";
+  if (o.pointsEligible && o.netApr >= -CONFIG.points.maxCostApr) return "points";
+  return null;
+}
+
+/** Profit trades first, then points trades (cheapest first). */
 export const actionableFundingArb = (opps: FundingArbOpportunity[]) =>
-  opps.filter((o) => o.netApr >= CONFIG.fundingArb.minNetApr && o.basisBps > -15 && o.fillable && !o.flags.includes("market closed"));
+  [...opps.filter((o) => o.mode === "profit"), ...opps.filter((o) => o.mode === "points")];

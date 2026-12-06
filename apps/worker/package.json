@@ -9,7 +9,9 @@
     "keys:add": "tsx src/cli/addKey.ts",
     "points:export": "tsx src/cli/exportPoints.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "record": "tsx src/recorder/index.ts",
+    "backtest": "tsx src/backtest/cli.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

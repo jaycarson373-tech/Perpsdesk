@@ -47,6 +47,20 @@ export const CONFIG = {
     weeklyFeeBudgetUsd: num(process.env.WEEKLY_FEE_BUDGET, 100),
   },
 
+  /**
+   * Points mode: hedged trades are allowed at a small expected cost when one leg sits on a venue we're farming.
+   * Farming = volume + OI on that venue; the hedge on the other venue keeps us market-neutral.
+   */
+  points: {
+    farmVenues: (process.env.FARM_VENUES ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    /** Max acceptable expected cost for a points trade, as APR on notional (0.10 = pay up to 10%/yr to farm). */
+    maxCostApr: num(process.env.POINTS_MAX_COST_APR, 0.1),
+    /** Max acceptable cost for a points spread-arb round trip, in bps. */
+    maxCostBps: num(process.env.POINTS_MAX_COST_BPS, 3),
+    /** Close and reopen hedged funding pairs after this many hours to generate volume (0 = never). */
+    rotateHours: num(process.env.POINTS_ROTATE_HOURS, 0),
+  },
+
   fundingArb: {
     /** Minimum net APR after fees to flag an opportunity. */
     minNetApr: num(process.env.FA_MIN_NET_APR, 0.15),
