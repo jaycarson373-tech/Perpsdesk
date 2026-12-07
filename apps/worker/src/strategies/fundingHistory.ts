@@ -39,8 +39,17 @@ export class FundingHistory {
   }
 
   /** Seed from a venue's funding history endpoint (e.g. Hyperliquid fundingHistory) on boot. */
-  seed(venue: string, symbol: string, rows: { ts: number; hourly: number }[]) {
-    for (const r of [...rows].sort((a, b) => a.ts - b.ts)) this.record(venue, symbol, r.hourly, r.ts);
+  seed(venue: string, symbol: string, rows: { ts: number; hourly: number }[], now = Date.now()) {
+    const k = this.key(venue, symbol);
+    const merged = [...(this.s.get(k) ?? []), ...rows.filter((r) => Number.isFinite(r.hourly) && Number.isFinite(r.ts))].sort((a, b) => a.ts - b.ts);
+    const out: Sample[] = [];
+    for (const r of merged) {
+      if (now - r.ts > this.maxAgeMs) continue;
+      const last = out[out.length - 1];
+      if (last && r.ts - last.ts < 60_000) { last.hourly = r.hourly; continue; } // one sample per minute
+      out.push({ ts: r.ts, hourly: r.hourly });
+    }
+    this.s.set(k, out);
   }
 
   toJSON() { return Object.fromEntries(this.s); }

@@ -91,6 +91,11 @@ export const backpack: VenueAdapter = {
       return { venue: "backpack", symbol, markPx: mark, midPx: mark, fundingHourly: n(m.fundingRate), fundingIntervalHours: 1, nextFundingTs: m.nextFundingTimestamp, ts };
     });
   },
+  async fetchFundingHistory(symbol, hours) {
+    // Verified live: [{symbol, fundingRate (hourly), intervalEndTimestamp: "2026-12-07T03:00:00" (UTC, no Z)}], newest first
+    const r = await getJson<{ fundingRate: string; intervalEndTimestamp: string }[]>(`${BPX}/fundingRates?symbol=${encodeURIComponent(bpxSyms.get(symbol).raw)}&limit=${Math.min(hours, 1000)}`);
+    return r.map((x) => ({ ts: Date.parse(x.intervalEndTimestamp + "Z"), hourly: n(x.fundingRate) })).reverse();
+  },
   async fetchBook(symbol) {
     const { raw, scale } = bpxSyms.get(symbol);
     const r = await getJson<{ bids: [string, string][]; asks: [string, string][] }>(`${BPX}/depth?symbol=${encodeURIComponent(raw)}`);

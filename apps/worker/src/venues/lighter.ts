@@ -39,6 +39,16 @@ export const lighter: VenueAdapter = {
       };
     });
   },
+  async fetchFundingHistory(symbol, hours) {
+    // Verified live: {fundings:[{timestamp (s), value, rate (PERCENT per hour, unsigned), direction: "long"|"short" = side that pays}]}
+    const m = marketIds.get(symbol);
+    if (m === undefined) throw new Error(`lighter: unknown market ${symbol}`);
+    const end = Math.floor(Date.now() / 1000);
+    const r = await getJson<{ fundings: { timestamp: number; rate: string; direction?: string }[] }>(
+      `${BASE}/fundings?market_id=${m.id}&resolution=1h&start_timestamp=${end - hours * 3600}&end_timestamp=${end}&count_back=${hours}`,
+    );
+    return (r.fundings ?? []).map((f) => ({ ts: f.timestamp * 1000, hourly: (n(f.rate) / 100) * (f.direction === "short" ? -1 : 1) }));
+  },
   async fetchBook(symbol) {
     const m = marketIds.get(symbol);
     if (m === undefined) throw new Error(`lighter: unknown market ${symbol} (call fetchMarkets first)`);

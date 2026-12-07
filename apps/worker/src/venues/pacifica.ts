@@ -42,6 +42,12 @@ export const pacifica: VenueAdapter = {
       };
     });
   },
+  async fetchFundingHistory(symbol, hours) {
+    // Verified live: {data:[{funding_rate (hourly), next_funding_rate, oracle_price, created_at}], next_cursor, has_more}, newest first
+    const r = await getJson<Envelope<{ funding_rate: string; created_at: number }[]>>(`${BASE}/funding_rate/history?symbol=${encodeURIComponent(syms.get(symbol).raw)}&limit=${Math.min(hours, 200)}`);
+    if (!r.success) throw new Error(`pacifica funding history: ${r.error}`);
+    return r.data.map((x) => ({ ts: x.created_at, hourly: n(x.funding_rate) })).reverse();
+  },
   async fetchBook(symbol) {
     const { raw, scale } = syms.get(symbol);
     const r = await getJson<Envelope<Book>>(`${BASE}/book?symbol=${encodeURIComponent(raw)}`);

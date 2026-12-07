@@ -44,6 +44,11 @@ export const hyperliquid: VenueAdapter = {
       };
     });
   },
+  async fetchFundingHistory(symbol, hours) {
+    // Verified live: [{coin, fundingRate (hourly), premium, time}]
+    const rows = await postJson<{ fundingRate: string; time: number }[]>(INFO, { type: "fundingHistory", coin: syms.get(symbol).raw, startTime: Date.now() - hours * 3_600_000 });
+    return rows.map((r) => ({ ts: r.time, hourly: n(r.fundingRate) }));
+  },
   async fetchBook(symbol) {
     const { raw, scale } = syms.get(symbol);
     const b = await postJson<L2Book>(INFO, { type: "l2Book", coin: raw });

@@ -89,3 +89,17 @@ describe("funding normalization + realism", () => {
     expect(withCost.netApr).toBeLessThan(noCost.netApr);
   });
 });
+
+describe("funding history seeding", () => {
+  it("merges older seeded rows behind live samples and keeps time order", () => {
+    const h = new FundingHistory();
+    const now = 100 * 3_600_000;
+    h.record("hyperliquid", "SOL", 0.0002, now - 60_000); // live sample first
+    h.seed("hyperliquid", "SOL", Array.from({ length: 24 }, (_, i) => ({ ts: now - (24 - i) * 3_600_000, hourly: 0.00001 })), now);
+    const a = h.avg("hyperliquid", "SOL", 24 * 3_600_000, now)!;
+    expect(a.coverage).toBeGreaterThan(0.9);
+    expect(a.hourly).toBeLessThan(0.00003); // dominated by 23h of 0.00001, not the single live spike
+    const arr = (h.toJSON() as Record<string, { ts: number }[]>)["hyperliquid:SOL"];
+    expect(arr.every((x, i) => i === 0 || x.ts > arr[i - 1].ts)).toBe(true);
+  });
+});

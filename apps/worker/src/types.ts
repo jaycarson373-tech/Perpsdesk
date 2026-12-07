@@ -62,4 +62,6 @@ export interface VenueAdapter {
   id: VenueId;
   fetchMarkets(): Promise<MarketSnapshot[]>;
   fetchBook(symbol: string): Promise<OrderBook>;
+  /** Optional: past funding as per-HOUR rates, oldest first. Used to seed realized-funding ranking on boot. */
+  fetchFundingHistory?(symbol: string, hours: number): Promise<{ ts: number; hourly: number }[]>;
 }

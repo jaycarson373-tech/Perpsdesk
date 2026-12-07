@@ -109,6 +109,8 @@ export class Desk {
     this.books = [];
 
     // 3. Record funding history, pre-rank, fetch books for the top symbols, then re-rank with execution costs
+    const pre0 = scanFundingArb(this.markets, { history: this.fundingHistory });
+    await this.seedHistory(pre0.slice(0, 20).map((o) => o.symbol));
     for (const m of this.markets) this.fundingHistory.record(m.venue, m.symbol, m.fundingHourly, m.ts);
     const pre = scanFundingArb(this.markets, { history: this.fundingHistory });
     const symbols = [...new Set([...FSVO_SYMBOLS, ...pre.map((o) => o.symbol)])].slice(0, MAX_BOOK_SYMBOLS);
@@ -137,6 +139,25 @@ export class Desk {
 
     writeJson("ledger", Object.fromEntries(this.ledger.books));
     if (this.tickCount % 12 === 0) writeJson("funding_history", this.fundingHistory.toJSON());
+  }
+
+  private seeded = new Map<string, number>(); // `${venue}:${symbol}` -> last seeded ts
+
+  /** Pull up to 7 days of past funding from venues that expose it, so realized ranking works from the first tick. Re-seeds every 6h. */
+  private async seedHistory(symbols: string[]) {
+    if (CONFIG.mock) return;
+    const now = Date.now();
+    const jobs: Promise<void>[] = [];
+    for (const v of this.venues) {
+      if (!v.fetchFundingHistory) continue;
+      for (const s of new Set(symbols)) {
+        const k = `${v.id}:${s}`;
+        if (!this.markOf(v.id, s) || now - (this.seeded.get(k) ?? 0) < 6 * 3_600_000) continue;
+        this.seeded.set(k, now);
+        jobs.push(v.fetchFundingHistory(s, 168).then((rows) => this.fundingHistory.seed(v.id, s, rows)).catch((e) => { this.errors[`history ${k}`] = String(e); }));
+      }
+    }
+    await Promise.all(jobs);
   }
 
   /* ---------------- strategies ---------------- */
