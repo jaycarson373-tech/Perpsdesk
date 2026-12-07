@@ -6,7 +6,7 @@ import { CONFIG } from "../src/config.js";
 import { scanFundingArb, actionableFundingArb } from "../src/strategies/fundingArb.js";
 import { TickWriter } from "../src/recorder/writer.js";
 import { loadTicks } from "../src/recorder/reader.js";
-import { HyperliquidFeed, LighterFeed } from "../src/recorder/feeds.js";
+import { HyperliquidFeed, LighterFeed, PacificaFeed } from "../src/recorder/feeds.js";
 import type { Tick } from "../src/recorder/types.js";
 import { runBacktest, PESSIMISTIC } from "../src/backtest/engine.js";
 import { mmStrategy, spreadArbStrategy } from "../src/backtest/strategies.js";
@@ -49,6 +49,26 @@ describe("recorder", () => {
     (f as any).onMessage({ channel: "trades", data: [{ coin: "BTC", side: "A", px: "100", sz: "0.5", time: 2 }] }, 6);
     expect(got[0]).toMatchObject({ k: "book", s: "BTC", b: [[100, 2]], a: [[101, 3]] });
     expect(got[1]).toMatchObject({ k: "trade", side: "sell", px: 100 });
+  });
+
+  it("maps Pacifica taker actions to aggressor side (live format)", () => {
+    const got: Tick[] = [];
+    const f = new PacificaFeed(["BTC"], (t) => got.push(t));
+    (f as any).onMessage({ channel: "trades", data: [
+      { h: 1, s: "BTC", a: "0.44757", p: "47401", d: "close_long", tc: "normal", t: 1 },
+      { h: 2, s: "BTC", a: "0.00971", p: "47400", d: "open_short", tc: "normal", t: 2 },
+      { h: 3, s: "SOL", a: "5.58", p: "62.1", d: "open_long", tc: "normal", t: 3 },
+      { h: 4, s: "SOL", a: "1", p: "62.1", d: "close_short", tc: "normal", t: 4 },
+    ] }, 9);
+    expect(got.map((t: any) => t.side)).toEqual(["sell", "sell", "buy", "buy"]);
+  });
+
+  it("maps Lighter is_maker_ask to aggressor side", () => {
+    const got: Tick[] = [];
+    const f = new LighterFeed(["BTC"], (t: Tick) => got.push(t));
+    (f as any).ids.set("BTC", 1); (f as any).syms.set(1, "BTC");
+    (f as any).onMessage({ type: "update/trade", channel: "trade:1", trades: [{ price: "47285.1", size: "0.02", timestamp: 1, is_maker_ask: false }, { price: "47286", size: "0.01", timestamp: 2, is_maker_ask: true }] }, 5);
+    expect(got.map((t: any) => t.side)).toEqual(["sell", "buy"]);
   });
 
   it("maintains Lighter's snapshot + delta book and drops zero-size levels", () => {

@@ -28,11 +28,12 @@ export class HyperliquidFeed extends Feed {
 }
 
 /* ---------------- Pacifica ----------------
- * VERIFY against https://pacifica.gitbook.io/docs (websocket section) on first run.
+ * VERIFIED live 2026-12-07.
  * wss://ws.pacifica.fi/ws
  * subscribe: {"method":"subscribe","params":{"source":"book","symbol":"BTC","agg_level":1}} / {"source":"trades","symbol":"BTC"}
- * book msg:  {"channel":"book","data":{"s","l":[[{p,a,n}..bids],[..asks]],"t"}}
- * trades:    {"channel":"trades","data":[{s,p,a,d|side,t}]}
+ * book msg:  {"channel":"book","data":{"s","l":[[{p,a,n}..bids],[..asks]],"t","li"}}  full top-10 snapshot each update
+ * trades:    {"channel":"trades","data":[{h,s,p,a,d:"open_long"|"close_long"|"open_short"|"close_short",tc,t,li}]}  d = taker action
+ * ping {"method":"ping"} -> {"channel":"pong"}
  */
 export class PacificaFeed extends Feed {
   venue = "pacifica";
@@ -51,8 +52,10 @@ export class PacificaFeed extends Feed {
       this.emit({ k: "book", t, et: d.t, v: this.venue, s: d.s, b: d.l[0].map((l: any) => lv(l.p, l.a)), a: d.l[1].map((l: any) => lv(l.p, l.a)) });
     } else if (m.channel === "trades") {
       for (const x of Array.isArray(d) ? d : [d]) {
-        const side = String(x.d ?? x.side ?? "").toLowerCase();
-        this.emit({ k: "trade", t, et: x.t, v: this.venue, s: x.s, px: Number(x.p), sz: Number(x.a), side: side.includes("long") || side === "bid" || side === "buy" ? "buy" : "sell" });
+        // Verified live: d = taker action. Buyer-aggressor = open_long | close_short; seller = open_short | close_long.
+        const act = String(x.d ?? x.side ?? "").toLowerCase();
+        const buy = act === "open_long" || act === "close_short" || act === "bid" || act === "buy";
+        this.emit({ k: "trade", t, et: x.t, v: this.venue, s: x.s, px: Number(x.p), sz: Number(x.a), side: buy ? "buy" : "sell" });
       }
     }
   }
@@ -62,6 +65,7 @@ export class PacificaFeed extends Feed {
  * wss://mainnet.zklighter.elliot.ai/stream
  * subscribe {"type":"subscribe","channel":"order_book/{id}"} and "trade/{id}"
  * First order_book message is a snapshot, then deltas; a level with size 0 is removed.
+ * Trade side VERIFIED live via /recentTrades: is_maker_ask=false => resting bid was hit => taker SOLD.
  * Must send something every 2 minutes ({"type":"ping"}).
  */
 export class LighterFeed extends Feed {
