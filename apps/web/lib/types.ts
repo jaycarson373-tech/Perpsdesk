@@ -1,0 +1,166 @@
+// Copied from apps/worker (src/engine.ts snapshot(), strategies/*, points/points.ts, backtest/engine.ts).
+// The web app must build on its own, so keep these in sync by hand when the worker's API changes.
+
+export const TIMEFRAMES = ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h"] as const;
+export type Timeframe = (typeof TIMEFRAMES)[number];
+export type StrategyFamily = "funding_arb" | "spread_arb" | "market_making" | "fsvo";
+export const STRATEGIES: StrategyFamily[] = ["funding_arb", "spread_arb", "market_making", "fsvo"];
+
+export interface FundingArbOpportunity {
+  symbol: string;
+  shortVenue: string;
+  longVenue: string;
+  shortFundingHourly: number;
+  longFundingHourly: number;
+  shortIntervalHours: number;
+  longIntervalHours: number;
+  nextFundingTs?: number;
+  spreadHourly: number;
+  realized24hHourly?: number;
+  realized7dHourly?: number;
+  rankHourly: number;
+  grossApr: number;
+  feeCostFrac: number;
+  execCostFrac: number;
+  netApr: number;
+  /** Infinity in the worker serializes to null in JSON. */
+  breakevenHours: number | null;
+  basisBps: number;
+  minOiUsd: number;
+  fillable: boolean;
+  pointsEligible: boolean;
+  mode: "profit" | "points" | null;
+  flags: string[];
+}
+
+export interface SpreadArbOpportunity {
+  symbol: string;
+  buyVenue: string;
+  sellVenue: string;
+  buyPx: number;
+  sellPx: number;
+  grossBps: number;
+  feeBps: number;
+  netBps: number;
+  maxSizeBase: number;
+  pointsEligible: boolean;
+  mode: "profit" | "points" | null;
+}
+
+export interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number }
+export interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
+
+export interface AccountVariant {
+  timeframe?: string;
+  orderStyle: "market" | "limit";
+  leverage: number;
+  sizeUsd: number;
+  note?: string;
+}
+
+export interface AccountPosition { symbol: string; sizeBase: number; avgPx: number }
+
+export interface AccountRow {
+  id: string;
+  wallet: string;
+  venue: string;
+  strategy: StrategyFamily;
+  variant: AccountVariant;
+  active: boolean;
+  blockedReason?: string;
+  realizedPnlUsd: number;
+  unrealizedPnlUsd: number;
+  fundingUsd: number;
+  feesUsd: number;
+  volumeUsd: number;
+  makerVolumeUsd: number;
+  notionalUsd: number;
+  positions: AccountPosition[];
+}
+
+export type FsvoSignal = "long" | "short" | "flat" | null;
+export type FsvoRow = { symbol: string; score: number; coverage: number } & Record<Timeframe, FsvoSignal>;
+
+export interface DeskState {
+  ts: number;
+  mode: { mock: boolean; liveTrading: boolean; dryRun: boolean; killSwitch: boolean };
+  totals: {
+    realizedPnlUsd: number;
+    unrealizedPnlUsd: number;
+    fundingUsd: number;
+    feesUsd: number;
+    volumeUsd: number;
+    activeAccounts: number;
+    totalAccounts: number;
+  };
+  fundingOpps: FundingArbOpportunity[];
+  spreadOpps: SpreadArbOpportunity[];
+  fundingPairs: FundingPair[];
+  spreadPairs: SpreadPair[];
+  fsvo: FsvoRow[];
+  accounts: AccountRow[];
+  events: { ts: number; msg: string }[];
+  errors: Record<string, string>;
+}
+
+export interface PointsEntry {
+  week: string;
+  accountId: string;
+  wallet: string;
+  venue: string;
+  strategy: string;
+  volumeUsd: number;
+  makerVolumeUsd: number;
+  avgOpenInterestUsd: number;
+  feesUsd: number;
+  pnlUsd: number;
+  tradeCount: number;
+  activeDays: number;
+  points: number;
+  note?: string;
+}
+
+export const POINTS_FEATURES = ["volumeUsd", "makerVolumeUsd", "avgOpenInterestUsd", "feesUsd", "pnlUsd", "tradeCount", "activeDays"] as const;
+export type PointsFeature = (typeof POINTS_FEATURES)[number];
+
+export interface PointsModel {
+  venue: string;
+  rows: number;
+  coefficients: Record<PointsFeature, number>;
+  correlation: Record<PointsFeature, number>;
+  r2: number;
+  pointsPer1kVolume: number;
+  pointsPerUsdFees: number;
+  topDriver: PointsFeature;
+}
+export type PointsModelResult = PointsModel | { venue: string; rows: number; note: string };
+export const isFittedModel = (m: PointsModelResult): m is PointsModel => "r2" in m;
+
+export interface BacktestParams {
+  latencyMs: number;
+  extraSlipBps: number;
+  legFailProb: number;
+  makerQueueShare: number;
+  staleBookMs: number;
+  seed: number;
+}
+
+export interface BacktestReport {
+  strategy: string;
+  params: BacktestParams;
+  ticks: number;
+  from: number;
+  to: number;
+  pnlUsd: number;
+  feesUsd: number;
+  volumeUsd: number;
+  volumeByVenue: Record<string, number>;
+  costPer1mVolumeUsd: number;
+  maxDrawdownUsd: number;
+  orders: number;
+  fills: number;
+  makerFills: number;
+  failedLegs: number;
+  equity?: { t: number; v: number }[];
+  args?: { strategy: string; venues: string[]; symbols: string[]; synthetic: boolean };
+}

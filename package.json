@@ -1,10 +1,17 @@
 {
   "name": "perps-desk",
   "private": true,
-  "workspaces": ["apps/*"],
+  "workspaces": [
+    "apps/worker"
+  ],
   "scripts": {
     "dev:worker": "npm run dev -w apps/worker",
-    "dev:web": "npm run dev -w apps/web",
-    "test": "npm test -w apps/worker"
+    "dev:web": "npm --prefix apps/web run dev",
+    "test": "npm test -w apps/worker",
+    "build:web": "npm --prefix apps/web run build",
+    "start:worker": "npm run start -w apps/worker"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
