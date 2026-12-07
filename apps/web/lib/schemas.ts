@@ -21,6 +21,25 @@ export const PointsEntrySchema = z.object({
 export const PointsBatchSchema = z.array(PointsEntrySchema).min(1).max(500);
 export const KillSchema = z.object({ on: z.boolean() });
 
+/** Envelope checks only: the worker validates the settings themselves against its full schema. */
+export const SettingsPostSchema = z.object({
+  patch: z.record(z.unknown()).refine((p) => JSON.stringify(p).length < 50_000, "patch too large"),
+  note: z.string().max(200).optional(),
+  confirm: z.string().max(40).optional(),
+});
+export const RevertSchema = z.object({ id: z.string().uuid(), confirm: z.string().max(40).optional() });
+export const PresetActionSchema = z.object({
+  action: z.enum(["save", "load", "clone", "delete"]),
+  name: z.string().trim().min(1).max(60),
+  from: z.string().max(60).optional(),
+  description: z.string().max(200).optional(),
+});
+export const FillsQuerySchema = z.object({
+  wallet: z.string().regex(/^[\w.-]{1,40}$/).optional(),
+  account: z.string().regex(/^[\w.-]{1,80}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(1000).optional(),
+});
+
 const Params = z.object({
   latencyMs: z.number(), extraSlipBps: z.number(), legFailProb: z.number(),
   makerQueueShare: z.number(), staleBookMs: z.number(), seed: z.number(),

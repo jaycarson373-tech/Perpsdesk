@@ -52,7 +52,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 
   const bySymbol = new Map<string, MarketSnapshot[]>();
   for (const m of markets) {
-    if (!Number.isFinite(m.fundingHourly) || !Number.isFinite(m.markPx)) continue;
+    if (!Number.isFinite(m.fundingHourly) || !Number.isFinite(m.markPx) || m.markPx <= 0) continue; // no price = not tradable
     (bySymbol.get(m.symbol) ?? bySymbol.set(m.symbol, []).get(m.symbol)!).push(m);
   }
 
@@ -84,6 +84,10 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
         if (r24 !== undefined && r24 < spreadHourly * 0.5) flags.push("snapshot spike (24h realized much lower)");
         if ((ch && !ch.fillable) || (cl && !cl.fillable)) flags.push("thin book at size");
         if (hi.fundingIntervalHours !== lo.fundingIntervalHours) flags.push(`mixed intervals ${hi.fundingIntervalHours}h/${lo.fundingIntervalHours}h`);
+        // Same ticker, very different price: almost always two different contracts (redenominated token, 1000x vs 1x,
+        // different underlying). Funding on those isn't comparable and the "hedge" isn't one.
+        const gap = Math.abs(hi.markPx - lo.markPx) / Math.min(hi.markPx, lo.markPx);
+        if (gap > CONFIG.fundingArb.maxPriceGapPct) flags.push(`price gap ${(gap * 100).toFixed(1)}% (different contracts?)`);
 
         const nexts = [hi.nextFundingTs, lo.nextFundingTs].filter((x): x is number => !!x);
         out.push({
@@ -119,7 +123,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 }
 
 function classify(o: FundingArbOpportunity): FundingArbOpportunity["mode"] {
-  if (!o.fillable || o.flags.includes("market closed") || o.basisBps <= -15) return null;
+  if (!o.fillable || o.flags.includes("market closed") || o.flags.some((f) => f.startsWith("price gap")) || o.basisBps <= -15) return null;
   if (o.netApr >= CONFIG.fundingArb.minNetApr) return "profit";
   if (o.pointsEligible && o.netApr >= -CONFIG.points.maxCostApr) return "points";
   return null;

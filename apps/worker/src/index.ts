@@ -15,7 +15,7 @@ if (!loadAccounts().length) {
 
 const desk = new Desk(loadVenues());
 startServer(desk);
-if (CONFIG.mock) startMockSignals(desk.signals, (process.env.FSVO_SYMBOLS ?? "BTC,ETH,SOL").split(","));
+if (CONFIG.mock) startMockSignals(desk.signals, () => CONFIG.fsvo.symbols);
 
 let running = false;
 const loop = async () => {

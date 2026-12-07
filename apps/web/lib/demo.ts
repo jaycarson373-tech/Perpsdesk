@@ -1,4 +1,5 @@
 import "server-only";
+import { demoCurrentSettings } from "./demoSettings";
 import { fitAll, toCsv, weekStart } from "./pointsModel";
 import {
   TIMEFRAMES,
@@ -7,7 +8,9 @@ import {
   type FsvoRow,
   type FsvoSignal,
   type FundingArbOpportunity,
+  type FillRow,
   type FundingPair,
+  type Mode,
   type PointsEntry,
   type SpreadArbOpportunity,
   type SpreadPair,
@@ -24,7 +27,6 @@ const SLOT_MS = 5000;
 const HOURS_PER_YEAR = 24 * 365;
 const VENUES = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack", "variational", "real", "imperial"];
 const ADAPTERS = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack"];
-const CAPS: Record<string, number> = { hyperliquid: 4, pacifica: 10, lighter: 12, extended: 3, paradex: 3, backpack: 2 };
 // Same fees as the worker config (Pacifica, Lighter, Paradex verified live 2026-12-07).
 const TAKER: Record<string, number> = { hyperliquid: 0.00045, pacifica: 0.0004, lighter: 0, extended: 0.00025, paradex: 0.0002, backpack: 0.0005 };
 const MAKER: Record<string, number> = { hyperliquid: 0.00015, pacifica: 0.00015, lighter: 0, extended: 0, paradex: 0, backpack: 0.0002 };
@@ -168,33 +170,42 @@ function scanSpread(now: number): SpreadArbOpportunity[] {
 
 interface DemoAccount {
   id: string; wallet: string; venue: string; strategy: StrategyFamily;
-  variant: AccountRow["variant"]; active: boolean; blockedReason?: string;
+  variant: AccountRow["variant"]; active: boolean; blockedReason?: string; mode: Mode;
 }
 
+/** Same grid as the worker's generateGrid(10, venues), with Settings overrides and venue caps applied. */
 function accountsGrid(): DemoAccount[] {
+  const settings = demoCurrentSettings();
   const out: DemoAccount[] = [];
   const used = new Map<string, number>();
   let i = 0;
-  for (let w = 1; w <= 17 && out.length < 100; w++) {
+  for (let w = 1; w <= 10; w++) {
     const wallet = `w${String(w).padStart(2, "0")}`;
     for (const venue of VENUES) {
-      if (out.length >= 100) break;
       const slot = i % 10;
-      const strategy: StrategyFamily = slot < 4 ? "fsvo" : slot < 7 ? "funding_arb" : slot < 8 ? "spread_arb" : "market_making";
-      const variant: AccountRow["variant"] =
+      const id = `${wallet}-${venue}`;
+      const o = settings.accounts[id] ?? {};
+      const strategy: StrategyFamily = o.strategy ?? (slot < 4 ? "fsvo" : slot < 7 ? "funding_arb" : slot < 8 ? "spread_arb" : "market_making");
+      const base: AccountRow["variant"] =
         strategy === "fsvo"
           ? { timeframe: FSVO_VARIANTS[Math.floor((i / 10) * 4 + slot) % FSVO_VARIANTS.length], orderStyle: w % 2 ? "market" : "limit", leverage: 2 + (w % 3), sizeUsd: 50 }
           : { orderStyle: strategy === "market_making" ? "limit" : "market", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10 };
-      const id = `${wallet}-${venue}`;
+      const maxLev = Number((settings.risk as { maxLeverage?: number }).maxLeverage ?? 5);
+      const variant = { ...base, ...(o.sizeUsd !== undefined && { sizeUsd: o.sizeUsd }), ...(o.timeframe && { timeframe: o.timeframe }), ...(o.orderStyle && { orderStyle: o.orderStyle }) };
+      variant.leverage = Math.min(o.leverage ?? base.leverage, maxLev);
+      const mode: Mode = o.mode ?? "paper";
+      const vs = settings.venues[venue];
       let active = true, blockedReason: string | undefined;
-      if (w === 9 && venue === "pacifica") { active = false; blockedReason = "disabled"; }
+      if ((o.enabled ?? !(w === 9 && venue === "pacifica")) === false) { active = false; blockedReason = "disabled"; }
+      else if (mode === "off") { active = false; blockedReason = "mode: off"; }
       else if (!ADAPTERS.includes(venue)) { active = false; blockedReason = "no adapter yet (manual)"; }
+      else if (!vs?.enabled) { active = false; blockedReason = "venue switched off in Settings"; }
       else {
         const n = (used.get(venue) ?? 0) + 1;
-        if (n > CAPS[venue]) { active = false; blockedReason = `over confirmed cap (${CAPS[venue]}) — confirm venue rules, then raise MAX_ACCTS_${venue.toUpperCase()}`; }
+        if (n > vs.maxAccounts) { active = false; blockedReason = `over venue cap (${vs.maxAccounts}); raise it in Settings > Venues`; }
         else used.set(venue, n);
       }
-      out.push({ id, wallet, venue, strategy, variant, active, blockedReason });
+      out.push({ id, wallet, venue, strategy, variant, active, blockedReason, mode });
       i++;
     }
   }
@@ -231,8 +242,10 @@ function buildAccounts(accts: DemoAccount[], fundingPairs: FundingPair[], spread
   const hours = (now - weekMs) / 3_600_000 + 30;
   const slot = Math.floor(now / SLOT_MS);
   return accts.map((a) => {
-    const zero = { realizedPnlUsd: 0, unrealizedPnlUsd: 0, fundingUsd: 0, feesUsd: 0, volumeUsd: 0, makerVolumeUsd: 0, notionalUsd: 0, positions: [] };
-    if (!a.active) return { ...a, ...zero };
+    const modeReason = a.mode === "testnet" ? "testnet execution arrives in milestone 5; running on paper" : a.mode === "live" ? "live gates closed: needs LIVE_TRADING=true, DRY_RUN=false" : undefined;
+    const meta = { mode: a.mode, effectiveMode: (a.active ? "paper" : "off") as "paper" | "off", modeReason, capitalUsd: 100, quoting: null as string | null };
+    const zero = { realizedPnlUsd: 0, unrealizedPnlUsd: 0, fundingUsd: 0, feesUsd: 0, volumeUsd: 0, makerVolumeUsd: 0, notionalUsd: 0, positions: [], equityUsd: 100, dayPnlUsd: 0, pointsWeek: null, costPerPoint: null };
+    if (!a.active) return { ...a, ...meta, ...zero };
     const k = r01(`act:${a.id}`);
     const turnover = a.strategy === "market_making" ? 3.2 : a.strategy === "fsvo" ? 1.1 : a.strategy === "spread_arb" ? 0.9 : 0.25;
     const volumeUsd = a.variant.sizeUsd * a.variant.leverage * turnover * hours * (0.6 + k * 0.8);
@@ -270,7 +283,14 @@ function buildAccounts(accts: DemoAccount[], fundingPairs: FundingPair[], spread
     let unrealizedPnlUsd = 0, notionalUsd = 0;
     for (const p of positions) { const m = pxs.get(p.symbol)!; unrealizedPnlUsd += p.sizeBase * (m - p.avgPx); notionalUsd += Math.abs(p.sizeBase) * m; }
     const fundingUsd = a.strategy === "funding_arb" ? a.variant.sizeUsd * a.variant.leverage * hours * (0.00005 + k * 0.00006) : positions.length ? (r01(`fu:${a.id}`) - 0.6) * 0.002 * hours : 0;
-    return { ...a, realizedPnlUsd, unrealizedPnlUsd, fundingUsd, feesUsd, volumeUsd, makerVolumeUsd, notionalUsd, positions };
+    const net = realizedPnlUsd + unrealizedPnlUsd + fundingUsd - feesUsd;
+    // Points only on venues with a points programme in the demo; cost per point = net cost / points.
+    const pointsWeek = POINT_RULES[a.venue] ? Math.round((volumeUsd / 1000) * (0.4 + r01(`pw:${a.id}`) * 1.2)) : null;
+    if (a.strategy === "market_making") meta.quoting = "BTC";
+    return {
+      ...a, ...meta, realizedPnlUsd, unrealizedPnlUsd, fundingUsd, feesUsd, volumeUsd, makerVolumeUsd, notionalUsd, positions,
+      equityUsd: 100 + net, dayPnlUsd: net * Math.min(1, 24 / hours), pointsWeek, costPerPoint: pointsWeek ? -net / pointsWeek : null,
+    };
   });
 }
 
@@ -347,6 +367,10 @@ export function demoState(now = Date.now()): DeskState {
   return {
     ts: now,
     mode: { mock: true, liveTrading: false, dryRun: true, killSwitch: mem.kill },
+    venues: VENUES.map((id) => {
+      const v = demoCurrentSettings().venues[id];
+      return { id, enabled: !!v?.enabled, hasAdapter: ADAPTERS.includes(id), liveEnabled: !!v?.liveEnabled, maxAccounts: v?.maxAccounts ?? 10, markets: ADAPTERS.includes(id) && v?.enabled ? Object.keys(SYMBOLS).length : 0, error: null };
+    }),
     totals: {
       realizedPnlUsd: sum("realizedPnlUsd"), unrealizedPnlUsd: sum("unrealizedPnlUsd"), fundingUsd: sum("fundingUsd"),
       feesUsd: sum("feesUsd"), volumeUsd: sum("volumeUsd"), activeAccounts: accounts.filter((a) => a.active).length, totalAccounts: accounts.length,
@@ -407,4 +431,24 @@ export function demoPointsDraft(now = Date.now()) {
     week: weekStart(new Date(now)), accountId: a.id, wallet: a.wallet, venue: a.venue, strategy: a.strategy,
     volumeUsd: a.volumeUsd, makerVolumeUsd: a.makerVolumeUsd, feesUsd: a.feesUsd, pnlUsd: a.realizedPnlUsd + a.fundingUsd - a.feesUsd, points: null,
   }));
+}
+
+/** Recent fills for the wallet pages, generated from the same deterministic grid. */
+export function demoFills(q: { wallet?: string; account?: string; limit?: number }, now = Date.now()): FillRow[] {
+  const pxs = prices(now);
+  const accts = demoState(now).accounts.filter((a) => a.active && (!q.account || a.id === q.account) && (!q.wallet || a.wallet === q.wallet));
+  const out: FillRow[] = [];
+  for (const a of accts) {
+    const r = rng(hash(`fills:${a.id}:${Math.floor(now / 60_000)}`));
+    const n = 3 + Math.floor(r() * 6);
+    for (let i = 0; i < n; i++) {
+      const symbol = a.positions[0]?.symbol ?? ["BTC", "ETH", "SOL"][Math.floor(r() * 3)];
+      const p = (pxs.get(symbol) ?? 100) * (1 + (r() - 0.5) * 0.004);
+      const sizeBase = (a.variant.sizeUsd * a.variant.leverage * (0.2 + r() * 0.5)) / p;
+      const maker = a.strategy === "market_making" || (a.variant.orderStyle === "limit" && r() < 0.4);
+      const fee = sizeBase * p * (maker ? MAKER[a.venue] ?? 0 : TAKER[a.venue] ?? 0);
+      out.push({ mode: "paper", idempotencyKey: `demo-${a.id}-${i}`, accountId: a.id, venue: a.venue, symbol, side: r() < 0.5 ? "buy" : "sell", sizeBase, px: p, feeUsd: fee, maker, ts: now - Math.floor(r() * 36 * 3_600_000) });
+    }
+  }
+  return out.sort((x, y) => y.ts - x.ts).slice(0, q.limit ?? 200);
 }

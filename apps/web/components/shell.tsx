@@ -10,11 +10,13 @@ import { KillSwitch } from "./kill-switch";
 
 const NAV = [
   { href: "/", label: "Overview", short: "Overview" },
+  { href: "/wallets", label: "Wallets", short: "Wallets" },
   { href: "/opportunities", label: "Opportunities", short: "Opps" },
   { href: "/accounts", label: "Accounts", short: "Accounts" },
   { href: "/fsvzo", label: "FSVZO signals", short: "FSVZO" },
   { href: "/points", label: "Points", short: "Points" },
   { href: "/backtests", label: "Backtests", short: "Tests" },
+  { href: "/settings", label: "Settings", short: "Settings" },
 ];
 
 type GateTone = "safe" | "hot" | "halt" | "idle";
@@ -111,13 +113,13 @@ export function Shell({ children }: { children: ReactNode }) {
         <main className="px-3 py-4 md:px-5 md:py-5">{children}</main>
       </div>
 
-      <nav aria-label="Pages" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-panel/95 backdrop-blur pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav aria-label="Pages" className="scroll-x fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-panel/95 backdrop-blur pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAV.map((n) => (
           <Link
             key={n.href}
             href={n.href}
             aria-current={isActive(n.href) ? "page" : undefined}
-            className={`border-t-2 py-2.5 text-center text-[0.6875rem] ${isActive(n.href) ? "border-amber font-[650] text-text" : "border-transparent text-dim"}`}
+            className={`min-w-[4.5rem] flex-1 shrink-0 border-t-2 py-2.5 text-center text-[0.6875rem] ${isActive(n.href) ? "border-amber font-[650] text-text" : "border-transparent text-dim"}`}
           >
             {n.short}
           </Link>

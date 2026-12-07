@@ -4,8 +4,12 @@ Personal perp DEX desk: funding arb, spread arb, market making, FSVZO signals (T
 100-account manager with per-venue caps, weekly points log + points-formula reverse engineering.
 
 - Paper trading only. LIVE_TRADING=false and DRY_RUN=true by default; live signers are not implemented.
-- MOCK=true (default) runs on simulated markets. Set MOCK=false for live Hyperliquid / Pacifica / Lighter data.
-- Each venue's account cap defaults to 1. Raise MAX_ACCTS_<VENUE> only after confirming that venue's multi-account rules.
+- MOCK=true (default) runs on simulated markets. Set MOCK=false for live data from Hyperliquid, Pacifica, Lighter, Extended, Paradex and Backpack
+  (public APIs, no keys). What is live and what is still simulated: [docs/LIVE_VS_DEMO.md](docs/LIVE_VS_DEMO.md).
+- Every strategy parameter, venue switch, account cap and per-account override is edited on the dashboard's **Settings** and **Wallets** pages
+  and applies on the next tick. Env vars only seed the defaults on first boot.
+- Each venue's account cap defaults to 10 (Jay confirmed up to 10 wallets per person per venue); lower it per venue in Settings.
+- Roadmap: [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 ## Apps
 
@@ -25,11 +29,16 @@ DESK_API_URL=http://localhost:8787 DASHBOARD_PASSWORD=dev npm run dev   # agains
 ```
 
 Worker API: `GET /api/state`, `POST /api/kill`, `POST /webhook/tradingview`, `GET|POST /api/points`, `GET /api/points/draft`,
-`GET /api/points.csv`, `GET /api/points/model`, `GET /health`.
+`GET /api/points.csv`, `GET /api/points/model`, `GET|POST /api/settings`, `GET /api/settings/log`, `POST /api/settings/revert`,
+`POST /api/presets`, `GET /api/fills?wallet=&account=&limit=`, `GET /health`.
 
 ## Dashboard (apps/web)
 
-Pages: **Overview** (execution gates, PnL totals, kill switch, desk log, errors), **Opportunities** (funding arb with per-hour
+Pages: **Overview** (execution gates, PnL totals, kill switch, desk log, errors), **Wallets** (W01–W10 × venues grid: mode,
+equity, open positions, today's PnL, points this week, cost per point, strategy; per-wallet page with PnL by venue and strategy,
+fills, config history and a per-account editor for mode, strategy, size, leverage, timeframe), **Settings** (every tunable as a
+typed form, venue switches and caps, presets save / load / clone / delete, account overrides, change log with one-click revert),
+**Opportunities** (funding arb with per-hour
 normalization, realized 24h/7d, cost bps, net APR, breakeven, flags; spread arb; open pairs), **Accounts** (all accounts with
 wallet/venue/strategy/status filters, blocked reasons, per-venue cap usage), **FSVZO** (symbol x timeframe matrix, confluence,
 webhook setup + JSON builder), **Points** (model card per venue, weekly log, add a week's entries, CSV), **Backtests**
@@ -37,7 +46,7 @@ webhook setup + JSON builder), **Points** (model card per venue, weekly log, add
 
 How data flows: the browser only ever calls `/api/desk/*` on the dashboard. That route handler runs on the server, adds
 `Authorization: Bearer $DESK_ADMIN_TOKEN` and forwards to an allowlisted worker path. The token never reaches the browser.
-Writes (`kill`, `points`) need an `Idempotency-Key` header (the UI sends one), are zod-validated, deduplicated for 10 minutes,
+Writes (`kill`, `points`, `settings`, `settings/revert`, `presets`) need an `Idempotency-Key` header (the UI sends one), are zod-validated, deduplicated for 10 minutes,
 and logged as one JSON audit line each in Vercel's runtime logs.
 
 **Demo mode.** With no `DESK_API_URL`, the proxy serves a generated snapshot with the same shape as the worker's
@@ -83,7 +92,8 @@ and `DATA_DIR=/data`. Railway volumes can't be shared between services, so downl
 
 ### Environment reference
 
-Worker (`apps/worker`, see `.env.example` for all):
+Worker (`apps/worker`, see `.env.example` for all). Strategy and risk values here are **first-boot defaults only**; once
+`data/settings.json` exists, edit them on the Settings page (or delete that file to re-seed from env):
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -92,20 +102,40 @@ Worker (`apps/worker`, see `.env.example` for all):
 | `ADMIN_TOKEN` | empty | Bearer token for `/api/*`. Empty = open API: always set it when deployed. |
 | `TV_WEBHOOK_SECRET` | `change-me` | Shared secret inside each TradingView alert body. |
 | `PORT` / `LOOP_MS` / `DATA_DIR` | `8787` / `5000` / `./data` | HTTP port, tick interval, state directory. |
-| `MAX_ACCTS_<VENUE>` | `1` | Confirmed per-venue account cap. |
+| `MAX_ACCTS_<VENUE>` | `10` | Initial per-venue account cap (max 10). Change it in Settings afterwards. |
 | `MAX_NOTIONAL_PER_ACCOUNT`, `MAX_LEVERAGE`, `DAILY_LOSS_LIMIT`, `WEEKLY_FEE_BUDGET` | `500`, `5`, `100`, `100` | Risk limits. |
 | `FARM_VENUES`, `POINTS_MAX_COST_APR`, `POINTS_MAX_COST_BPS`, `POINTS_ROTATE_HOURS` | empty, `0.1`, `3`, `0` | Points mode. |
-| `FA_LEG_NOTIONAL_USD`, `FA_MIN_NET_APR`, `FA_HOLD_HOURS`, `SA_MIN_NET_BPS` | `150`, `0.15`, `72`, `3` | Funding / spread arb thresholds. |
+| `FA_LEG_NOTIONAL_USD`, `FA_MIN_NET_APR`, `FA_HOLD_HOURS`, `FA_MAX_PRICE_GAP`, `FA_MAX_PAIRS` | `150`, `0.15`, `72`, `0.02`, `10` | Funding arb. |
+| `SA_MIN_NET_BPS`, `SA_CLOSE_AT_BPS`, `SA_MAX_HOLD_MIN` | `3`, `1`, `60` | Spread arb. |
+| `MAX_BOOK_SYMBOLS` | `8` | Order books fetched per venue per tick. |
 | `FSVO_SYMBOLS` | `BTC,ETH,SOL` | Symbols FSVZO accounts trade. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | empty | Optional mirror. Worker only, never in the dashboard. |
 
 Dashboard (`apps/web`): `DESK_API_URL`, `DESK_ADMIN_TOKEN`, `DASHBOARD_PASSWORD`, `DASHBOARD_USER`, `ALLOW_PUBLIC_DASHBOARD` (table above).
 All are parsed with zod at request time in `apps/web/lib/env.ts`.
 
+## Settings, presets and the mode ladder
+
+The worker owns a typed config (`apps/worker/src/settings/schema.ts`, zod) saved in `data/settings.json`. On first boot it is seeded
+from the env vars below; after that the Settings page is the source of truth. Every save is validated, applied to the running desk
+on the next tick, and appended to `data/settings_log.jsonl` with a full before/after snapshot, so any change can be reverted.
+
+- **Presets**: built-in Default, Conservative and Points farming, plus your own (save current / clone / delete). Loading a preset changes
+  strategy, risk and venue tuning, but never per-account overrides or live switches.
+- **Per-account overrides** (Wallets → wallet → tap a venue): mode, strategy, size, leverage (clamped to the risk cap), FSVZO timeframe,
+  order style, enabled, note. They're stored in settings, not in `accounts.json`.
+- **Mode ladder** per account: `off` → `paper` → `testnet` → `live`. Live needs all of `LIVE_TRADING=true`, `DRY_RUN=false`, the venue
+  live-enabled in Settings, the account set to live, and typing `GO LIVE` when saving either switch. No signer exists yet, so testnet and
+  live accounts run on paper and the dashboard says which gate is still closed.
+- **Guards** (always on): never pair venues whose prices differ by more than `fundingArb.maxPriceGapPct`; check both legs of a hedged
+  trade before sending either; never trade against another of Jay's accounts on the same venue (opposite position or resting quote).
+
 ### Keeping the types in sync
 
 `apps/web/lib/types.ts` and `lib/schemas.ts` are hand-copied from the worker (`engine.ts` snapshot, `strategies/*`,
-`points/points.ts`, `backtest/engine.ts`). When the worker's API shape changes, update them and `lib/demo.ts`.
+`points/points.ts`, `backtest/engine.ts`, `settings/*`). When the worker's API shape changes, update them, `lib/demo.ts` and
+`lib/demoSettings.ts` (demo copy of the settings defaults, fields and presets). The Settings form itself is rendered from the
+worker's `fields` list, so adding a tunable in `settings/schema.ts` needs no dashboard change.
 
 ## How funding opportunities are ranked
 - **Per-hour normalization.** Venues settle every 1h, 4h or 8h. Every rate is converted to a per-hour rate before comparing.

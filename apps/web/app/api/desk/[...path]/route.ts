@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { demoAddPoints, demoPoints, demoPointsCsv, demoPointsDraft, demoPointsModel, demoSetKill, demoState } from "@/lib/demo";
+import { demoAddPoints, demoFills, demoPoints, demoPointsCsv, demoPointsDraft, demoPointsModel, demoSetKill, demoState } from "@/lib/demo";
+import { DemoSettingsError, demoPreset, demoRevert, demoSettings, demoSettingsLog, demoUpdateSettings } from "@/lib/demoSettings";
 import { serverEnv } from "@/lib/env";
-import { KillSchema, PointsBatchSchema } from "@/lib/schemas";
+import { FillsQuerySchema, KillSchema, PointsBatchSchema, PresetActionSchema, RevertSchema, SettingsPostSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,8 +14,19 @@ const GET_ROUTES: Record<string, string> = {
   "points/model": "/api/points/model",
   "points/draft": "/api/points/draft",
   "points.csv": "/api/points.csv",
+  settings: "/api/settings",
+  "settings/log": "/api/settings/log",
+  fills: "/api/fills",
 };
-const POST_ROUTES: Record<string, string> = { kill: "/api/kill", points: "/api/points" };
+const POST_ROUTES: Record<string, string> = {
+  kill: "/api/kill",
+  points: "/api/points",
+  settings: "/api/settings",
+  "settings/revert": "/api/settings/revert",
+  presets: "/api/presets",
+};
+/** Validated body per POST route. */
+const POST_SCHEMAS = { kill: KillSchema, settings: SettingsPostSchema, "settings/revert": RevertSchema, presets: PresetActionSchema } as const;
 
 // Recently seen idempotency keys (per server instance). Stops double-submits from retries and double taps.
 const g = globalThis as unknown as { __deskIdem?: Map<string, number> };
@@ -62,12 +74,25 @@ function upstreamError(e: unknown) {
   return json({ error: `${msg} Check DESK_API_URL and that the worker is running.` }, 502, "live");
 }
 
-export async function GET(_req: NextRequest, ctx: Ctx) {
+export async function GET(req: NextRequest, ctx: Ctx) {
   const key = (await ctx.params).path.join("/");
-  const target = GET_ROUTES[key];
+  let target = GET_ROUTES[key];
   if (!target) return json({ error: `Unknown desk path: ${key}` }, 404, "demo");
 
+  // Only fills takes a query, and only these validated keys are forwarded.
+  let fillsQuery: { wallet?: string; account?: string; limit?: number } = {};
+  if (key === "fills") {
+    const q = FillsQuerySchema.safeParse(Object.fromEntries(req.nextUrl.searchParams));
+    if (!q.success) return json({ error: "Bad fills query." }, 400, serverEnv().DESK_API_URL ? "live" : "demo");
+    fillsQuery = q.data;
+    const qs = new URLSearchParams(Object.entries(q.data).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
+    if (qs.size) target = `${target}?${qs}`;
+  }
+
   if (!serverEnv().DESK_API_URL) {
+    if (key === "settings") return json(demoSettings(demoState().accounts.map(({ id, wallet, venue }) => ({ id, wallet, venue }))), 200, "demo");
+    if (key === "settings/log") return json(demoSettingsLog(), 200, "demo");
+    if (key === "fills") return json(demoFills(fillsQuery), 200, "demo");
     if (key === "state") return json(demoState(), 200, "demo");
     if (key === "points") return json(demoPoints(), 200, "demo");
     if (key === "points/model") return json(demoPointsModel(), 200, "demo");
@@ -110,22 +135,48 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   }
 
   let body: unknown;
-  if (key === "kill") {
-    const p = KillSchema.safeParse(raw);
-    if (!p.success) return json({ error: "Body must be {\"on\": true|false}." }, 400, source);
-    body = p.data;
-  } else {
+  if (key === "points") {
     const p = PointsBatchSchema.safeParse(Array.isArray(raw) ? raw : [raw]);
     if (!p.success) return json({ error: "Invalid points rows.", issues: p.error.issues.slice(0, 10) }, 400, source);
+    body = p.data;
+  } else {
+    const p = POST_SCHEMAS[key as keyof typeof POST_SCHEMAS].safeParse(raw);
+    if (!p.success) {
+      const msg = key === "kill" ? "Body must be {\"on\": true|false}." : `Invalid ${key} request.`;
+      return json({ error: msg, issues: p.error.issues.slice(0, 10) }, 400, source);
+    }
     body = p.data;
   }
 
   seen.set(idem, now);
-  audit({ op: key, source, idempotencyKey: idem, rows: Array.isArray(body) ? body.length : undefined, killOn: key === "kill" ? (body as { on: boolean }).on : undefined });
+  audit({
+    op: key, source, idempotencyKey: idem,
+    rows: Array.isArray(body) ? body.length : undefined,
+    killOn: key === "kill" ? (body as { on: boolean }).on : undefined,
+    // Settings writes: which top-level sections changed, never values (keeps the log short and secret-free).
+    sections: key === "settings" ? Object.keys((body as { patch: object }).patch) : undefined,
+    preset: key === "presets" ? body : undefined,
+  });
 
   if (!live) {
-    if (key === "kill") return json(demoSetKill((body as { on: boolean }).on), 200, source);
-    return json(demoAddPoints(body as Parameters<typeof demoAddPoints>[0]), 200, source);
+    try {
+      if (key === "kill") return json(demoSetKill((body as { on: boolean }).on), 200, source);
+      if (key === "points") return json(demoAddPoints(body as Parameters<typeof demoAddPoints>[0]), 200, source);
+      if (key === "settings") {
+        const b = body as { patch: Record<string, unknown>; note?: string; confirm?: string };
+        return json(demoUpdateSettings(b.patch, b.note, b.confirm), 200, source);
+      }
+      if (key === "settings/revert") {
+        const b = body as { id: string; confirm?: string };
+        return json(demoRevert(b.id, b.confirm), 200, source);
+      }
+      const b = body as { action: "save" | "load" | "clone" | "delete"; name: string; from?: string; description?: string };
+      return json(demoPreset(b.action, b.name, b.from, b.description), 200, source);
+    } catch (e) {
+      seen.delete(idem);
+      if (e instanceof DemoSettingsError) return json({ error: e.message }, e.status, source);
+      throw e;
+    }
   }
 
   try {

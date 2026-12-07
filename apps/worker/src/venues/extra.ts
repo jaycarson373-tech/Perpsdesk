@@ -32,7 +32,9 @@ export const extended: VenueAdapter = {
   },
   async fetchBook(symbol) {
     const { raw, scale } = extSyms.get(symbol);
-    const r = await getJson<{ data: { bid: { price: string; qty: string }[]; ask: { price: string; qty: string }[] } }>(`${EXT}/info/markets/${encodeURIComponent(raw)}/orderbook`);
+    const r = await getJson<{ status?: string; data?: { bid?: { price: string; qty: string }[]; ask?: { price: string; qty: string }[] } }>(`${EXT}/info/markets/${encodeURIComponent(raw)}/orderbook`);
+    // Seen live 2026-12-07 for CL: a market listed in /info/markets with no orderbook payload.
+    if (!r?.data || !Array.isArray(r.data.bid) || !Array.isArray(r.data.ask)) throw new Error(`extended: no orderbook for ${raw} (status ${r?.status ?? "?"})`);
     const map = (lv: { price: string; qty: string }[]): Level[] => lv.map((l) => [n(l.price) / scale, n(l.qty) * scale]);
     return { venue: "extended", symbol, bids: map(r.data.bid), asks: map(r.data.ask), ts: Date.now() } satisfies OrderBook;
   },

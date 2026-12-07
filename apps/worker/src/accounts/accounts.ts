@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { CONFIG, VENUES } from "../config.js";
+import { MODES } from "../settings/schema.js";
 
 export const Account = z.object({
   id: z.string(), // e.g. "w03-pacifica"
@@ -18,6 +19,8 @@ export const Account = z.object({
   }),
   capitalUsd: z.number().default(100),
   enabled: z.boolean().default(true),
+  /** Mode ladder position. Usually set per account from Settings (overrides), not here. */
+  mode: z.enum(MODES).optional(),
 });
 export type Account = z.infer<typeof Account>;
 
@@ -36,19 +39,22 @@ export function saveAccounts(accts: Account[]) {
 }
 
 /**
- * Applies per-venue caps. Accounts beyond a venue's confirmed limit stay registered
+ * Applies per-venue caps. Accounts beyond a venue's limit stay registered
  * (so points tracking still works) but are not traded by the bot.
+ * `adapters` = venues the desk can actually fetch; omit to only check the venue's enabled flag.
  */
-export function resolveActive(accts: Account[]): AccountStatus[] {
+export function resolveActive(accts: Account[], adapters?: Set<string>): AccountStatus[] {
   const used = new Map<string, number>();
   return accts.map((a) => {
     const v = VENUES[a.venue];
     if (!a.enabled) return { ...a, active: false, blockedReason: "disabled" };
+    if (a.mode === "off") return { ...a, active: false, blockedReason: "mode: off" };
     if (!v) return { ...a, active: false, blockedReason: "unknown venue" };
-    if (!v.enabled) return { ...a, active: false, blockedReason: "no adapter yet (manual)" };
+    if (adapters && !adapters.has(a.venue)) return { ...a, active: false, blockedReason: "no adapter yet (manual)" };
+    if (!v.enabled) return { ...a, active: false, blockedReason: adapters ? "venue switched off in Settings" : "no adapter yet (manual)" };
     const n = (used.get(a.venue) ?? 0) + 1;
     if (n > v.maxAccountsConfirmed)
-      return { ...a, active: false, blockedReason: `over confirmed cap (${v.maxAccountsConfirmed}) — confirm venue rules, then raise MAX_ACCTS_${a.venue.toUpperCase()}` };
+      return { ...a, active: false, blockedReason: `over venue cap (${v.maxAccountsConfirmed}); raise it in Settings > Venues` };
     used.set(a.venue, n);
     return { ...a, active: true };
   });

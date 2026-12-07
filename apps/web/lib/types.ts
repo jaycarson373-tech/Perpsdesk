@@ -68,6 +68,16 @@ export interface AccountRow {
   variant: AccountVariant;
   active: boolean;
   blockedReason?: string;
+  /** Mode ladder: what the account is set to in Settings, and where its orders actually go. */
+  mode: Mode;
+  effectiveMode: "off" | "paper";
+  modeReason?: string;
+  capitalUsd: number;
+  equityUsd: number;
+  dayPnlUsd: number;
+  pointsWeek: number | null;
+  costPerPoint: number | null;
+  quoting: string | null;
   realizedPnlUsd: number;
   unrealizedPnlUsd: number;
   fundingUsd: number;
@@ -84,6 +94,7 @@ export type FsvoRow = { symbol: string; score: number; coverage: number } & Reco
 export interface DeskState {
   ts: number;
   mode: { mock: boolean; liveTrading: boolean; dryRun: boolean; killSwitch: boolean };
+  venues: VenueStatus[];
   totals: {
     realizedPnlUsd: number;
     unrealizedPnlUsd: number;
@@ -102,6 +113,56 @@ export interface DeskState {
   events: { ts: number; msg: string }[];
   errors: Record<string, string>;
 }
+
+export const MODES = ["off", "paper", "testnet", "live"] as const;
+export type Mode = (typeof MODES)[number];
+
+export interface VenueStatus { id: string; enabled: boolean; hasAdapter: boolean; liveEnabled: boolean; maxAccounts: number; markets: number; error: string | null }
+
+/* ---------- settings (apps/worker/src/settings/*) ---------- */
+
+export interface VenueSettings { enabled: boolean; liveEnabled: boolean; maxAccounts: number; takerFee: number; makerFee: number }
+export interface AccountOverride {
+  mode?: Mode;
+  enabled?: boolean;
+  strategy?: StrategyFamily;
+  sizeUsd?: number;
+  leverage?: number;
+  timeframe?: string;
+  orderStyle?: "market" | "limit";
+  note?: string;
+}
+/** Section objects are open-ended: the Settings page renders them from `fields`, not from this type. */
+export interface DeskSettings {
+  [section: string]: unknown;
+  venues: Record<string, VenueSettings>;
+  accounts: Record<string, AccountOverride>;
+}
+export interface FieldDesc {
+  path: string;
+  section: string;
+  label: string;
+  kind: "number" | "list" | "venues";
+  scale?: number;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  help?: string;
+}
+export interface PresetInfo { name: string; description?: string; builtIn: boolean; createdAt: number }
+export interface SettingsResponse {
+  settings: DeskSettings;
+  defaults: DeskSettings;
+  fields: FieldDesc[];
+  presets: PresetInfo[];
+  confirmPhrase: string;
+  gates: { liveTrading: boolean; dryRun: boolean };
+  accounts: { id: string; wallet: string; venue: string }[];
+}
+export interface SettingsChange { path: string; from: unknown; to: unknown }
+export interface ChangeLogEntry { id: string; ts: number; kind: "update" | "preset" | "revert" | "reset"; note?: string; changes: SettingsChange[] }
+export interface FillRow { mode: string; idempotencyKey: string; accountId: string; venue: string; symbol: string; side: "buy" | "sell"; sizeBase: number; px: number; feeUsd: number; maker: boolean; ts: number }
 
 export interface PointsEntry {
   week: string;

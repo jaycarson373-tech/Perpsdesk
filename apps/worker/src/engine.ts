@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { loadAccounts, resolveActive, type AccountStatus } from "./accounts/accounts.js";
-import { CONFIG, type Timeframe } from "./config.js";
+import { CONFIG, VENUES, type Timeframe } from "./config.js";
 import { Ledger, type AccountBook } from "./exec/ledger.js";
-import { paperExecute, paperMakerFill, type RiskContext } from "./exec/executor.js";
+import { checkRisk, paperExecute, paperMakerFill, type RiskContext } from "./exec/executor.js";
 import { SignalBook } from "./fsvo/signals.js";
+import { allPoints, weekStart } from "./points/points.js";
+import { applyOverrides, effectiveMode } from "./settings/apply.js";
+import { SettingsStore } from "./settings/store.js";
 import { readJson, writeJson } from "./store/store.js";
 import { execCost, type ExecCost } from "./strategies/execCost.js";
 import { actionableFundingArb, scanFundingArb, type FundingArbOpportunity } from "./strategies/fundingArb.js";
@@ -12,8 +15,7 @@ import { computeQuotes, defaultMMParams, simulateFills, type Quotes } from "./st
 import { actionableSpreadArb, scanSpreadArb, type SpreadArbOpportunity } from "./strategies/spreadArb.js";
 import type { MarketSnapshot, OrderBook, OrderIntent, Side, VenueAdapter } from "./types.js";
 
-const FSVO_SYMBOLS = (process.env.FSVO_SYMBOLS ?? "BTC,ETH,SOL").split(",").map((s) => s.trim().toUpperCase());
-const MAX_BOOK_SYMBOLS = Number(process.env.MAX_BOOK_SYMBOLS ?? 8);
+const fsvoSymbols = () => CONFIG.fsvo.symbols;
 
 interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number }
 interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
@@ -36,7 +38,9 @@ export class Desk {
   weekFeesStart = 0;
   fundingHistory = FundingHistory.fromJSON(readJson("funding_history", {}));
 
-  constructor(private venues: VenueAdapter[]) {
+  private pointsCache = { at: 0, byAccount: new Map<string, number>() };
+
+  constructor(private venues: VenueAdapter[], public settings = new SettingsStore()) {
     const saved = readJson<Record<string, AccountBook>>("ledger", {});
     for (const [k, v] of Object.entries(saved)) this.ledger.books.set(k, v);
   }
@@ -63,6 +67,46 @@ export class Desk {
     return { ledger: this.ledger, marks: this.marksMap(), killSwitch: this.killSwitch, weeklyFeesUsd: fees - this.weekFeesStart };
   }
 
+  /** Venues switched on in Settings right now. */
+  private liveVenues() {
+    return this.venues.filter((v) => VENUES[v.id]?.enabled);
+  }
+
+  /**
+   * Self-trade guard (BUILD_PLAN principle 4): an order is refused if another of Jay's accounts on the same venue
+   * holds the opposite side of that symbol, or is quoting it (a resting MM quote could be hit by our own order).
+   * Reduce-only exits are never blocked: the other account's quote on that symbol is pulled instead.
+   */
+  selfTradeConflict(accountId: string, venue: string, symbol: string, side: Side, reduceOnly: boolean): string | null {
+    for (const a of this.accounts) {
+      if (a.id === accountId || a.venue !== venue) continue;
+      const q = this.quotes.get(a.id);
+      if (q?.symbol === symbol) {
+        if (reduceOnly) { this.quotes.delete(a.id); this.log(`pulled ${a.id} ${symbol} quotes so ${accountId} can exit`); continue; }
+        return `self-trade guard: ${a.id} is quoting ${symbol} on ${venue}`;
+      }
+      if (reduceOnly) continue;
+      const other = this.ledger.position(a.id, symbol).sizeBase;
+      if ((side === "buy" && other < 0) || (side === "sell" && other > 0))
+        return `self-trade guard: ${a.id} is ${other > 0 ? "long" : "short"} ${symbol} on ${venue}`;
+    }
+    return null;
+  }
+
+  /**
+   * Checks every leg of a hedged trade against risk and the self-trade guard BEFORE the first leg is sent,
+   * so a pair that can't complete is skipped instead of opened and unwound (paying fees twice) every tick.
+   */
+  preflight(legs: { accountId: string; venue: string; symbol: string; side: Side; sizeBase: number; px: number }[]): string | null {
+    const ctx = this.riskCtx();
+    for (const l of legs) {
+      const why = this.selfTradeConflict(l.accountId, l.venue, l.symbol, l.side, false)
+        ?? checkRisk(this.intent(l.accountId, l.venue, l.symbol, l.side, l.sizeBase, "funding_arb", "preflight"), l.px, ctx);
+      if (why) return `${l.accountId}: ${why}`;
+    }
+    return null;
+  }
+
   private async getBook(venue: string, symbol: string): Promise<OrderBook | undefined> {
     const cached = this.bookOf(venue, symbol);
     if (cached) return cached;
@@ -83,6 +127,8 @@ export class Desk {
   }
 
   private async market(accountId: string, venue: string, symbol: string, side: Side, sizeBase: number, strategy: OrderIntent["strategy"], reason: string, reduceOnly = false) {
+    const conflict = this.selfTradeConflict(accountId, venue, symbol, side, reduceOnly);
+    if (conflict) { this.log(`✗ ${accountId} ${side} ${symbol}: ${conflict}`); return false; }
     const book = await this.getBook(venue, symbol);
     if (!book) return false;
     const r = paperExecute(this.intent(accountId, venue, symbol, side, sizeBase, strategy, reason, reduceOnly), book, this.riskCtx());
@@ -93,15 +139,16 @@ export class Desk {
 
   async tick() {
     this.tickCount++;
-    this.accounts = resolveActive(loadAccounts());
+    this.accounts = resolveActive(applyOverrides(loadAccounts(), this.settings.get()), new Set(this.venues.map((v) => v.id)));
     const active = this.accounts.filter((a) => a.active);
+    const venues = this.liveVenues();
 
     // 1. Market data
-    const res = await Promise.allSettled(this.venues.map((v) => v.fetchMarkets()));
+    const res = await Promise.allSettled(venues.map((v) => v.fetchMarkets()));
     this.markets = [];
     res.forEach((r, i) => {
-      if (r.status === "fulfilled") { this.markets.push(...r.value); delete this.errors[this.venues[i].id]; }
-      else this.errors[this.venues[i].id] = String(r.reason);
+      if (r.status === "fulfilled") { this.markets.push(...r.value); delete this.errors[venues[i].id]; }
+      else this.errors[venues[i].id] = String(r.reason);
     });
 
     // 2. Previous MM quotes vs new books, before we refresh books
@@ -113,10 +160,10 @@ export class Desk {
     await this.seedHistory(pre0.slice(0, 20).map((o) => o.symbol));
     for (const m of this.markets) this.fundingHistory.record(m.venue, m.symbol, m.fundingHourly, m.ts);
     const pre = scanFundingArb(this.markets, { history: this.fundingHistory });
-    const symbols = [...new Set([...FSVO_SYMBOLS, ...pre.map((o) => o.symbol)])].slice(0, MAX_BOOK_SYMBOLS);
-    await Promise.all(this.venues.flatMap((v) => symbols.filter((s) => this.markOf(v.id, s)).map((s) => this.getBook(v.id, s))));
+    const symbols = [...new Set([...fsvoSymbols(), ...pre.map((o) => o.symbol)])].slice(0, CONFIG.desk.maxBookSymbols);
+    await Promise.all(venues.flatMap((v) => symbols.filter((s) => this.markOf(v.id, s)).map((s) => this.getBook(v.id, s))));
     const costs = new Map<string, ExecCost>();
-    const legUsd = Number(process.env.FA_LEG_NOTIONAL_USD ?? 150);
+    const legUsd = CONFIG.fundingArb.legNotionalUsd;
     for (const b of this.books) { const c = execCost(b, legUsd); if (c) costs.set(`${b.venue}:${b.symbol}`, c); }
     this.fundingOpps = scanFundingArb(this.markets, { history: this.fundingHistory, costs });
     this.spreadOpps = scanSpreadArb(this.books);
@@ -148,7 +195,7 @@ export class Desk {
     if (CONFIG.mock) return;
     const now = Date.now();
     const jobs: Promise<void>[] = [];
-    for (const v of this.venues) {
+    for (const v of this.liveVenues()) {
       if (!v.fetchFundingHistory) continue;
       for (const s of new Set(symbols)) {
         const k = `${v.id}:${s}`;
@@ -185,6 +232,7 @@ export class Desk {
     }
 
     for (const o of actionableFundingArb(this.fundingOpps)) {
+      if (this.fundingPairs.length >= CONFIG.fundingArb.maxPairs) break;
       if (this.fundingPairs.some((p) => p.symbol === o.symbol)) continue;
       // Prefer two legs on the same wallet.
       const shorts = fa.filter((a) => a.venue === o.shortVenue && !busy.has(a.id));
@@ -194,6 +242,8 @@ export class Desk {
       const [sa, la] = pair;
       const px = this.markOf(o.shortVenue, o.symbol)!.markPx;
       const size = Math.min(sa.variant.sizeUsd, la.variant.sizeUsd) * Math.min(sa.variant.leverage, la.variant.leverage) / px;
+      const lpx = this.markOf(o.longVenue, o.symbol)?.markPx ?? px;
+      if (this.preflight([{ accountId: sa.id, venue: o.shortVenue, symbol: o.symbol, side: "sell", sizeBase: size, px }, { accountId: la.id, venue: o.longVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: lpx }])) continue;
       const okS = await this.market(sa.id, o.shortVenue, o.symbol, "sell", size, "funding_arb", `open (${o.mode}): net APR ${(o.netApr * 100).toFixed(1)}%`);
       const okL = okS && (await this.market(la.id, o.longVenue, o.symbol, "buy", size, "funding_arb", `open (${o.mode}): net APR ${(o.netApr * 100).toFixed(1)}%`));
       if (okS && !okL) await this.market(sa.id, o.shortVenue, o.symbol, "buy", size, "funding_arb", "unwind: hedge leg failed", true);
@@ -213,7 +263,7 @@ export class Desk {
       if (!b || !s) continue;
       const midB = (b.bids[0][0] + b.asks[0][0]) / 2, midS = (s.bids[0][0] + s.asks[0][0]) / 2;
       const convergedBps = ((midS - midB) / midB) * 1e4;
-      if (convergedBps <= 1 || Date.now() - p.openedAt > 3_600_000) {
+      if (convergedBps <= CONFIG.spreadArb.closeAtBps || Date.now() - p.openedAt > CONFIG.spreadArb.maxHoldMinutes * 60_000) {
         const bz = Math.abs(this.ledger.position(p.buyAcct, p.symbol).sizeBase);
         const sz = Math.abs(this.ledger.position(p.sellAcct, p.symbol).sizeBase);
         if (bz) await this.market(p.buyAcct, p.buyVenue, p.symbol, "sell", bz, "spread_arb", "close: converged", true);
@@ -228,6 +278,7 @@ export class Desk {
       const seller = sa.find((a) => a.venue === o.sellVenue && !busy.has(a.id));
       if (!buyer || !seller) continue;
       const size = Math.min(o.maxSizeBase, (Math.min(buyer.variant.sizeUsd, seller.variant.sizeUsd) * buyer.variant.leverage) / o.buyPx);
+      if (this.preflight([{ accountId: buyer.id, venue: o.buyVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: o.buyPx }, { accountId: seller.id, venue: o.sellVenue, symbol: o.symbol, side: "sell", sizeBase: size, px: o.sellPx }])) continue;
       const ok1 = await this.market(buyer.id, o.buyVenue, o.symbol, "buy", size, "spread_arb", `open (${o.mode}): ${o.netBps.toFixed(1)} bps net`);
       const ok2 = ok1 && (await this.market(seller.id, o.sellVenue, o.symbol, "sell", size, "spread_arb", `open (${o.mode}): ${o.netBps.toFixed(1)} bps net`));
       if (ok1 && !ok2) await this.market(buyer.id, o.buyVenue, o.symbol, "sell", size, "spread_arb", "unwind: hedge leg failed", true);
@@ -248,8 +299,11 @@ export class Desk {
           }
         }
       }
-      // Quote the most liquid FSVO symbol available on this venue.
-      const symbol = FSVO_SYMBOLS.find((s) => this.bookOf(a.venue, s));
+      // Quote the first FSVZO symbol on this venue that no other account of Jay's is quoting or holding there
+      // (two of our accounts quoting the same book could fill each other).
+      const taken = (s: string) => this.accounts.some((o) => o.id !== a.id && o.venue === a.venue && (this.quotes.get(o.id)?.symbol === s || this.ledger.position(o.id, s).sizeBase !== 0));
+      const symbol = fsvoSymbols().find((s) => this.bookOf(a.venue, s) && !taken(s));
+      if (!symbol) this.quotes.delete(a.id);
       const book = symbol && this.bookOf(a.venue, symbol);
       if (!symbol || !book) continue;
       const mid = (book.bids[0][0] + book.asks[0][0]) / 2;
@@ -263,7 +317,7 @@ export class Desk {
 
   private async runFsvo(active: AccountStatus[]) {
     for (const a of active.filter((x) => x.strategy === "fsvo")) {
-      for (const symbol of FSVO_SYMBOLS) {
+      for (const symbol of fsvoSymbols()) {
         const m = this.markOf(a.venue, symbol);
         if (!m) continue;
         const tf = a.variant.timeframe ?? "confluence";
@@ -275,7 +329,7 @@ export class Desk {
           const s = this.signals.get(symbol, tf as Timeframe);
           dir = s ? (s.signal === "long" ? 1 : s.signal === "short" ? -1 : 0) : 0;
         }
-        const target = (dir * a.variant.sizeUsd * a.variant.leverage) / FSVO_SYMBOLS.length / m.markPx;
+        const target = (dir * a.variant.sizeUsd * a.variant.leverage) / fsvoSymbols().length / m.markPx;
         const cur = this.ledger.position(a.id, symbol).sizeBase;
         const delta = target - cur;
         if (Math.abs(delta) * m.markPx < 5) continue; // ignore dust rebalances
@@ -287,13 +341,35 @@ export class Desk {
 
   /* ---------------- reporting ---------------- */
 
+  /** Points entered for the current week, per account. Re-read at most every 30s. */
+  private pointsThisWeek() {
+    if (Date.now() - this.pointsCache.at > 30_000) {
+      const wk = weekStart();
+      const m = new Map<string, number>();
+      for (const r of allPoints()) if (r.week === wk) m.set(r.accountId, (m.get(r.accountId) ?? 0) + r.points);
+      this.pointsCache = { at: Date.now(), byAccount: m };
+    }
+    return this.pointsCache.byAccount;
+  }
+
   snapshot() {
     const marks = this.marksMap();
+    const pts = this.pointsThisWeek();
     const accounts = this.accounts.map((a) => {
       const b = this.ledger.book(a.id);
+      const mode = effectiveMode(a.mode ?? "paper", a.venue);
+      const unrealized = this.ledger.unrealized(a.id, marks);
+      const net = b.realizedPnlUsd + unrealized + b.fundingUsd - b.feesUsd;
+      const points = pts.get(a.id);
       return {
         id: a.id, wallet: a.wallet, venue: a.venue, strategy: a.strategy, variant: a.variant, active: a.active, blockedReason: a.blockedReason,
-        realizedPnlUsd: b.realizedPnlUsd, unrealizedPnlUsd: this.ledger.unrealized(a.id, marks), fundingUsd: b.fundingUsd, feesUsd: b.feesUsd,
+        mode: mode.requested, effectiveMode: a.active ? mode.effective : "off", modeReason: mode.reason,
+        capitalUsd: a.capitalUsd, equityUsd: a.capitalUsd + net, dayPnlUsd: b.dayPnlUsd,
+        pointsWeek: points ?? null,
+        // Simple version until milestone 3's full breakdown: net trading cost / points. Negative = paid to farm.
+        costPerPoint: points ? -net / points : null,
+        quoting: this.quotes.get(a.id)?.symbol ?? null,
+        realizedPnlUsd: b.realizedPnlUsd, unrealizedPnlUsd: unrealized, fundingUsd: b.fundingUsd, feesUsd: b.feesUsd,
         volumeUsd: b.volumeUsd, makerVolumeUsd: b.makerVolumeUsd, notionalUsd: this.ledger.notional(a.id, marks),
         positions: Object.entries(b.positions).filter(([, p]) => p.sizeBase).map(([symbol, p]) => ({ symbol, ...p })),
       };
@@ -302,6 +378,10 @@ export class Desk {
     return {
       ts: Date.now(),
       mode: { mock: CONFIG.mock, liveTrading: CONFIG.liveTrading, dryRun: CONFIG.dryRun, killSwitch: this.killSwitch },
+      venues: Object.values(VENUES).map((v) => ({
+        id: v.id, enabled: v.enabled, hasAdapter: this.venues.some((x) => x.id === v.id), liveEnabled: !!v.liveEnabled, maxAccounts: v.maxAccountsConfirmed,
+        markets: this.markets.filter((m) => m.venue === v.id).length, error: this.errors[v.id] ?? null,
+      })),
       totals: { realizedPnlUsd: sum("realizedPnlUsd"), unrealizedPnlUsd: sum("unrealizedPnlUsd"), fundingUsd: sum("fundingUsd"), feesUsd: sum("feesUsd"), volumeUsd: sum("volumeUsd"), activeAccounts: accounts.filter((a) => a.active).length, totalAccounts: accounts.length },
       fundingOpps: this.fundingOpps.slice(0, 30),
       spreadOpps: this.spreadOpps.slice(0, 30),

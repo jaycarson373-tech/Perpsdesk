@@ -8,8 +8,15 @@ import { pacifica } from "./pacifica.js";
 
 const LIVE: Record<string, VenueAdapter> = { hyperliquid, pacifica, lighter, extended, paradex, backpack };
 
+/** Venues with a working adapter. Mock mode simulates exactly these, so mock and live show the same venue set. */
+export const ADAPTER_IDS = Object.keys(LIVE);
+
+/**
+ * Every adapter we have, enabled or not. The desk checks VENUES[id].enabled each tick,
+ * so switching a venue on or off in Settings needs no restart.
+ */
 export function loadVenues(): VenueAdapter[] {
-  const ids = Object.values(VENUES).filter((v) => v.enabled).map((v) => v.id);
+  const ids = ADAPTER_IDS.filter((id) => VENUES[id]);
   if (CONFIG.mock) return ids.map((id, i) => createMockVenue(id, 1000 + i * 77, (i - 1) * 3));
-  return ids.map((id) => LIVE[id]).filter(Boolean);
+  return ids.map((id) => LIVE[id]);
 }

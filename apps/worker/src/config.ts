@@ -10,25 +10,27 @@ export interface VenueConfig {
   takerFee: number;
   makerFee: number;
   /**
-   * Max accounts we run on this venue. Defaults to 1 on purpose:
-   * raise it ONLY after confirming the venue's multi-account / sybil rules in writing.
+   * Max accounts we run on this venue. Jay confirmed up to 10 wallets per person per venue (docs/BUILD_PLAN.md),
+   * so the default is 10. Lower it per venue in Settings if a venue's rules say otherwise.
    */
   maxAccountsConfirmed: number;
+  /** One of the live gates (see settings/apply.ts effectiveMode). Only ever set from Settings with a typed confirmation. */
+  liveEnabled?: boolean;
 }
 
 export const VENUES: Record<VenueId, VenueConfig> = {
-  hyperliquid: { id: "hyperliquid", enabled: true, takerFee: 0.00045, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_HYPERLIQUID, 1) },
-  pacifica: { id: "pacifica", enabled: true, takerFee: 0.0004, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PACIFICA, 1) },
+  hyperliquid: { id: "hyperliquid", enabled: true, takerFee: 0.00045, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_HYPERLIQUID, 10) },
+  pacifica: { id: "pacifica", enabled: true, takerFee: 0.0004, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PACIFICA, 10) },
   // Lighter fees verified live: taker_fee/maker_fee "0.0000" in /orderBookDetails. Pacifica verified: 0.0004 / 0.00015.
-  lighter: { id: "lighter", enabled: true, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_LIGHTER, 1) },
+  lighter: { id: "lighter", enabled: true, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_LIGHTER, 10) },
   // Verified 2026-12-07: Paradex API-order fees from /v1/markets fee_config. Extended + Backpack fees are NOT published by API — verify.
-  extended: { id: "extended", enabled: true, takerFee: 0.00025, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_EXTENDED, 1) },
-  paradex: { id: "paradex", enabled: true, takerFee: 0.0002, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PARADEX, 1) },
-  backpack: { id: "backpack", enabled: true, takerFee: 0.0005, makerFee: 0.0002, maxAccountsConfirmed: num(process.env.MAX_ACCTS_BACKPACK, 1) },
+  extended: { id: "extended", enabled: true, takerFee: 0.00025, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_EXTENDED, 10) },
+  paradex: { id: "paradex", enabled: true, takerFee: 0.0002, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PARADEX, 10) },
+  backpack: { id: "backpack", enabled: true, takerFee: 0.0005, makerFee: 0.0002, maxAccountsConfirmed: num(process.env.MAX_ACCTS_BACKPACK, 10) },
   // No public API wired yet — tracked for points, traded manually until adapters exist.
-  variational: { id: "variational", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_VARIATIONAL, 1) },
-  real: { id: "real", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_REAL, 1) },
-  imperial: { id: "imperial", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_IMPERIAL, 1) },
+  variational: { id: "variational", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_VARIATIONAL, 10) },
+  real: { id: "real", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_REAL, 10) },
+  imperial: { id: "imperial", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_IMPERIAL, 10) },
 };
 
 export const CONFIG = {
@@ -71,10 +73,17 @@ export const CONFIG = {
     minNetApr: num(process.env.FA_MIN_NET_APR, 0.15),
     /** Hours we assume we hold the position when amortizing entry/exit fees. */
     holdHours: num(process.env.FA_HOLD_HOURS, 72),
+    /** Leg size used to measure book slippage when ranking. */
+    legNotionalUsd: num(process.env.FA_LEG_NOTIONAL_USD, 150),
+    /** Cross-venue mark gap above this = different contracts, never paired. */
+    maxPriceGapPct: num(process.env.FA_MAX_PRICE_GAP, 0.02),
+    maxPairs: num(process.env.FA_MAX_PAIRS, 10),
   },
 
   spreadArb: {
     minNetBps: num(process.env.SA_MIN_NET_BPS, 3),
+    closeAtBps: num(process.env.SA_CLOSE_AT_BPS, 1),
+    maxHoldMinutes: num(process.env.SA_MAX_HOLD_MIN, 60),
   },
 
   marketMaking: {
@@ -87,6 +96,11 @@ export const CONFIG = {
     timeframes: ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h"] as const,
     /** Signals older than this many bars of their own timeframe are treated as stale. */
     staleBars: 3,
+    symbols: (process.env.FSVO_SYMBOLS ?? "BTC,ETH,SOL").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean),
+  },
+
+  desk: {
+    maxBookSymbols: num(process.env.MAX_BOOK_SYMBOLS, 8),
   },
 };
 
