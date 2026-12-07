@@ -3,10 +3,10 @@ import { getJson, n } from "./http.js";
 
 const BASE = process.env.LIGHTER_API ?? "https://mainnet.zklighter.elliot.ai/api/v1";
 
-// NOTE: field names below follow Lighter's public REST API as used by community SDKs.
-// Verify against https://docs.lighter.xyz/api on the first live run; tests use fixtures.
+// Field names and units VERIFIED against live responses on 2026-12-07 (see test/venues.live-fixtures.test.ts):
+// /funding-rates reports every listed exchange's rate normalized to 8 HOURS — divide by 8 for Lighter's hourly rate.
 interface FundingRate { market_id: number; exchange: string; symbol: string; rate: string | number }
-interface Detail { market_id: number; symbol: string; last_trade_price: string | number; open_interest: string | number; daily_quote_token_volume: string | number }
+interface Detail { market_id: number; symbol: string; mark_price?: string | number; last_trade_price: string | number; open_interest: string | number; daily_quote_token_volume: string | number }
 interface BookOrder { price: string; remaining_base_amount: string }
 
 const marketIds = new Map<string, number>();
@@ -19,18 +19,18 @@ export const lighter: VenueAdapter = {
       getJson<{ order_book_details: Detail[] }>(`${BASE}/orderBookDetails`),
     ]);
     // The endpoint also returns other exchanges' rates for reference; keep Lighter's own.
-    const rates = new Map(fr.funding_rates.filter((r) => r.exchange === "lighter").map((r) => [r.market_id, n(r.rate)]));
+    const rates = new Map(fr.funding_rates.filter((r) => r.exchange === "lighter").map((r) => [r.market_id, n(r.rate) / 8]));
     const ts = Date.now();
     return det.order_book_details.map((d): MarketSnapshot => {
       marketIds.set(d.symbol, d.market_id);
-      const px = n(d.last_trade_price);
+      const px = Number.isFinite(n(d.mark_price)) ? n(d.mark_price) : n(d.last_trade_price);
       return {
         venue: "lighter",
         symbol: d.symbol,
         markPx: px,
         midPx: px,
         fundingHourly: rates.get(d.market_id) ?? 0,
-        fundingIntervalHours: 1, // verify: Lighter settles hourly
+        fundingIntervalHours: 1, // Lighter settles hourly
         openInterestUsd: n(d.open_interest) * px,
         volume24hUsd: n(d.daily_quote_token_volume),
         ts,
