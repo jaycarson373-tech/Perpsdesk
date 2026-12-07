@@ -21,10 +21,6 @@ Jay's priority list, in order: **Imperial, REAL, Pacifica, Variational, TxFlow, 
 
 One adapter interface: markets, prices, books, funding (current + history, normalised to per hour; Lighter `/funding-rates` is 8h, divide by 8), account state, and for trading venues place / cancel / amend through agent keys, with min order sizes, tick/lot rounding and region notes (Lighter, Extended and Perpl refuse US IPs: deploy the worker in a non-US Railway region, and only use venues Jay is allowed to use).
 
-## Origami (origami.tech)
-
-Jay uses Origami (a platform with a points system) and wants the desk to feel "kinda like Origami". Before milestone 3, study origami.tech in Jay's browser (logged in): what it does, how its points work, its pages, layout and flows. Then (a) add it to the desk as a points program / venue if it exposes data or an API, so its points and costs show up in Points, Wallets and cost per point, and (b) borrow its best UX ideas for the dashboard. Write the findings to docs/ORIGAMI.md and show Jay before changing the UI.
-
 ## Strategies (all parameterised, all with presets)
 
 - **Funding arb:** long the cheap-funding venue, short the expensive one, same coin and size. Settings: coins, venues, min net APR after fees/slippage, hold horizon, max pairs, size per pair, exit on edge fade / flip / liquidation distance, rebalance threshold, treat >2% cross-venue price gaps as different contracts.
