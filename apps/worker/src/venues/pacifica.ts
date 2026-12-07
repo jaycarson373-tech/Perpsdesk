@@ -1,5 +1,8 @@
 import type { MarketSnapshot, OrderBook, VenueAdapter } from "../types.js";
 import { getJson, n } from "./http.js";
+import { SymbolMap } from "./symbols.js";
+
+const syms = new SymbolMap();
 
 const BASE = process.env.PACIFICA_API ?? "https://api.pacifica.fi/api/v1";
 
@@ -23,25 +26,27 @@ export const pacifica: VenueAdapter = {
     const r = await getJson<Envelope<Price[]>>(`${BASE}/info/prices`);
     if (!r.success) throw new Error(`pacifica prices: ${r.error}`);
     return r.data.map((p): MarketSnapshot => {
-      const mark = n(p.mark);
+      const { symbol, scale } = syms.add(p.symbol);
+      const mark = n(p.mark) / scale;
       return {
         venue: "pacifica",
-        symbol: p.symbol,
+        symbol,
         markPx: mark,
-        midPx: n(p.mid),
+        midPx: n(p.mid) / scale,
         fundingHourly: n(p.funding),
         fundingIntervalHours: 1,
         nextFundingHourly: n(p.next_funding),
-        openInterestUsd: n(p.open_interest) * mark,
+        openInterestUsd: n(p.open_interest) * scale * mark,
         volume24hUsd: n(p.volume_24h),
         ts: p.timestamp,
       };
     });
   },
   async fetchBook(symbol) {
-    const r = await getJson<Envelope<Book>>(`${BASE}/book?symbol=${encodeURIComponent(symbol)}`);
+    const { raw, scale } = syms.get(symbol);
+    const r = await getJson<Envelope<Book>>(`${BASE}/book?symbol=${encodeURIComponent(raw)}`);
     if (!r.success) throw new Error(`pacifica book: ${r.error}`);
-    const map = (lv: { p: string; a: string }[]) => lv.map((l) => [n(l.p), n(l.a)] as [number, number]);
+    const map = (lv: { p: string; a: string }[]) => lv.map((l) => [n(l.p) / scale, n(l.a) * scale] as [number, number]);
     return { venue: "pacifica", symbol, bids: map(r.data.l[0]), asks: map(r.data.l[1]), ts: r.data.t } satisfies OrderBook;
   },
 };

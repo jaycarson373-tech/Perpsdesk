@@ -1,5 +1,8 @@
 import type { MarketSnapshot, OrderBook, VenueAdapter } from "../types.js";
 import { n, postJson } from "./http.js";
+import { SymbolMap } from "./symbols.js";
+
+const syms = new SymbolMap();
 
 const INFO = "https://api.hyperliquid.xyz/info";
 
@@ -26,23 +29,25 @@ export const hyperliquid: VenueAdapter = {
     const ts = Date.now();
     return meta.universe.map((u, i): MarketSnapshot => {
       const c = ctxs[i];
-      const mark = n(c.markPx);
+      const { symbol, scale } = syms.add(u.name);
+      const mark = n(c.markPx) / scale;
       return {
         venue: "hyperliquid",
-        symbol: u.name,
+        symbol,
         markPx: mark,
-        midPx: c.midPx ? n(c.midPx) : mark,
+        midPx: c.midPx ? n(c.midPx) / scale : mark,
         fundingHourly: n(c.funding),
         fundingIntervalHours: 1,
-        openInterestUsd: n(c.openInterest) * mark,
+        openInterestUsd: n(c.openInterest) * scale * mark,
         volume24hUsd: n(c.dayNtlVlm),
         ts,
       };
     });
   },
   async fetchBook(symbol) {
-    const b = await postJson<L2Book>(INFO, { type: "l2Book", coin: symbol });
-    const map = (lv: { px: string; sz: string }[]) => lv.map((l) => [n(l.px), n(l.sz)] as [number, number]);
+    const { raw, scale } = syms.get(symbol);
+    const b = await postJson<L2Book>(INFO, { type: "l2Book", coin: raw });
+    const map = (lv: { px: string; sz: string }[]) => lv.map((l) => [n(l.px) / scale, n(l.sz) * scale] as [number, number]);
     return { venue: "hyperliquid", symbol, bids: map(b.levels[0]), asks: map(b.levels[1]), ts: b.time } satisfies OrderBook;
   },
 };

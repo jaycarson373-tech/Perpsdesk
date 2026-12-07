@@ -19,7 +19,12 @@ export interface VenueConfig {
 export const VENUES: Record<VenueId, VenueConfig> = {
   hyperliquid: { id: "hyperliquid", enabled: true, takerFee: 0.00045, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_HYPERLIQUID, 1) },
   pacifica: { id: "pacifica", enabled: true, takerFee: 0.0004, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PACIFICA, 1) },
+  // Lighter fees verified live: taker_fee/maker_fee "0.0000" in /orderBookDetails. Pacifica verified: 0.0004 / 0.00015.
   lighter: { id: "lighter", enabled: true, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_LIGHTER, 1) },
+  // Verified 2026-12-07: Paradex API-order fees from /v1/markets fee_config. Extended + Backpack fees are NOT published by API — verify.
+  extended: { id: "extended", enabled: true, takerFee: 0.00025, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_EXTENDED, 1) },
+  paradex: { id: "paradex", enabled: true, takerFee: 0.0002, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PARADEX, 1) },
+  backpack: { id: "backpack", enabled: true, takerFee: 0.0005, makerFee: 0.0002, maxAccountsConfirmed: num(process.env.MAX_ACCTS_BACKPACK, 1) },
   // No public API wired yet — tracked for points, traded manually until adapters exist.
   variational: { id: "variational", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_VARIATIONAL, 1) },
   real: { id: "real", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_REAL, 1) },
