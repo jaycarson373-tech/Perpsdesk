@@ -9,6 +9,7 @@ import { syntheticTicks } from "./synthetic.js";
 // npm run backtest -- --strategy spread --venues hyperliquid,lighter --symbols BTC --from 2026-12-07 --to 2026-12-08 --latency 150
 // npm run backtest -- --strategy mm --venues pacifica --symbols SOL --half-spread 4
 // Add --synthetic to run on generated data (no recordings needed).
+// Add --json to print the report object as JSON (paste it into the dashboard's Backtests page).
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > -1 ? process.argv[i + 1] : d; };
 const has = (k: string) => process.argv.includes(`--${k}`);
 
@@ -34,6 +35,11 @@ const strategy = strategyName === "mm"
   : spreadArbStrategy({ symbols, venues, notionalUsd: Number(arg("notional", "100")), minNetBps: Number(arg("min-net-bps", "2")), closeBps: Number(arg("close-bps", "1")), cooldownMs: Number(arg("cooldown-ms", "5000")) });
 
 const r = runBacktest(ticks, strategy, params);
+if (has("json")) {
+  // stdout carries only the JSON so it can be piped: npm run -s backtest -- ... --json > report.json
+  console.log(JSON.stringify({ ...r, args: { strategy: strategyName, venues, symbols, synthetic: has("synthetic") } }, null, 2));
+  process.exit(0);
+}
 const usd = (n: number) => `$${n.toFixed(2)}`;
 console.log(`
 ${r.strategy}  |  ${new Date(r.from).toISOString()} -> ${new Date(r.to).toISOString()}  |  ${r.ticks} ticks

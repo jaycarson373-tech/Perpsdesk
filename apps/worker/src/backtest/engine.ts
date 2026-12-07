@@ -156,6 +156,14 @@ export interface BacktestReport {
   fills: number;
   makerFills: number;
   failedLegs: number;
+  /** Mark-to-market equity sampled once a minute, downsampled to <= 500 points. */
+  equity: { t: number; v: number }[];
+}
+
+function downsample<T>(xs: T[], max = 500): T[] {
+  if (xs.length <= max) return xs;
+  const step = xs.length / max;
+  return Array.from({ length: max }, (_, i) => xs[Math.floor(i * step)]);
 }
 
 export function runBacktest(ticks: Tick[], strategy: Strategy, params: BacktestParams = PESSIMISTIC): BacktestReport {
@@ -192,5 +200,6 @@ export function runBacktest(ticks: Tick[], strategy: Strategy, params: BacktestP
     fills: ctx.stats.fills,
     makerFills: ctx.stats.makerFills,
     failedLegs: ctx.stats.failedLegs,
+    equity: downsample([...ctx.equity, ...(ticks.length ? [{ t: ticks[ticks.length - 1].t, v: pnl }] : [])]),
   };
 }
