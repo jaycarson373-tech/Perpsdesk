@@ -12,7 +12,14 @@ Jay's one desk for every perp DEX account he runs: funding arb, spread arb, mark
 
 ## Venues
 
-Keep: Hyperliquid, Pacifica, Lighter, Extended, Paradex, Backpack. Add by porting from `jaycarson373-tech/perpbot` (`perpbot/venues/*`): **Imperial, Nado, Perpl, RISEx**, plus **Variational** (data only until its trading API opens). One adapter interface: markets, prices, books, funding (current + history, normalised to per hour; Lighter `/funding-rates` is 8h, divide by 8), account state, and for trading venues place / cancel / amend through agent keys, with min order sizes, tick/lot rounding, and region notes (Lighter, Extended, Perpl refuse US IPs: deploy the worker in a non-US Railway region and only use venues Jay is allowed to use).
+Jay's priority list, in order: **Imperial, REAL, Pacifica, Variational, TxFlow, Lighter, Hyperliquid**, then Nado, RISEx, PopDEX, Proxima, Metric, Extended, Paradex, Backpack, Perpl.
+
+- Already in this repo: Hyperliquid, Pacifica, Lighter, Extended, Paradex, Backpack.
+- Port from `jaycarson373-tech/perpbot` (`perpbot/venues/*`): Imperial, Nado, Perpl, RISEx.
+- New adapters: **REAL** (indexer `https://indexer.api.testnet.real.xyz/api/v1` for markets/funding/accounts; matching API `https://matching.api.testnet.real.xyz` for orders, found in its web app bundle; testnet first), **TxFlow** (`txflow-sdk`, testnet API `https://testnet-api.txflow.net`, EIP-712 agent signing), **Variational** (prices/funding; trading when its API opens), PopDEX, Proxima, Metric (research their APIs first; data-only until a trading API with agent keys exists).
+- Write `docs/VENUES.md`: per venue, data API, trading API, agent/API key type (must not be able to withdraw), testnet URL, fees, funding interval, min order, region limits, multi-account rule.
+
+One adapter interface: markets, prices, books, funding (current + history, normalised to per hour; Lighter `/funding-rates` is 8h, divide by 8), account state, and for trading venues place / cancel / amend through agent keys, with min order sizes, tick/lot rounding and region notes (Lighter, Extended and Perpl refuse US IPs: deploy the worker in a non-US Railway region, and only use venues Jay is allowed to use).
 
 ## Strategies (all parameterised, all with presets)
 
@@ -51,7 +58,7 @@ Phone-friendly. Polls every 5 s as today. Password + server-side proxy as today;
 ## Milestones (push after each)
 
 1. Run locally, MOCK=false live data, document what's live vs demo. Wallet grid + Settings page with typed config and presets.
-2. Port perpbot venues (Imperial, Nado, Perpl, RISEx) + Variational data; FSVZO parity test against `perpbot/fsvzo.py`; FSVZO backtests per timeframe and confluence.
+2. Venue adapters in Jay's priority order (Imperial, REAL, Pacifica, Variational, TxFlow, Lighter, Hyperliquid, then the rest) + docs/VENUES.md; FSVZO parity test against `perpbot/fsvzo.py`; FSVZO backtests per timeframe and confluence.
 3. Cost-per-point breakdown, optimisation score, weekly optimiser with approve/apply, strategy grid.
 4. Market maker with confluence skew + points modes (Profit / Volume boost with fee budget).
 5. Testnet execution (agent keys) on venues that have testnets; bug-hunt logging (sent / expected / actual) on every order.
