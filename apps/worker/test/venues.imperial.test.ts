@@ -55,7 +55,7 @@ describe("Imperial adapter", () => {
   it("reads the aggregated book and skips empty levels", async () => {
     const f = mockFetch();
     const b = await createImperial().fetchBook("BTC");
-    expect(String(f.mock.calls[0][0])).toContain("/armada/orderbook?asset=BTC&depth=50");
+    expect(f.mock.calls.map((c) => String(c[0])).some((u) => u.includes("/armada/orderbook?asset=BTC&depth=50"))).toBe(true);
     expect(b.bids[0]).toEqual([47547.2, 0.02103]);
     expect(b.asks).toEqual([[47549.2, 0.6004]]);
   });

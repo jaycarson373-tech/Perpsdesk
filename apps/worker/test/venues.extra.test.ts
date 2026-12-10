@@ -29,6 +29,10 @@ describe("symbol normalization", () => {
   it("maps venue tickers to one base symbol with a contract multiplier", () => {
     expect(normalizeSymbol("kPEPE")).toEqual({ symbol: "PEPE", scale: 1000 });
     expect(normalizeSymbol("1000BONK")).toEqual({ symbol: "BONK", scale: 1000 });
+    expect(normalizeSymbol("KBONK-USD")).toEqual({ symbol: "BONK", scale: 1000 });
+    expect(normalizeSymbol("kSHIB")).toEqual({ symbol: "SHIB", scale: 1000 });
+    expect(normalizeSymbol("KAITO")).toEqual({ symbol: "KAITO", scale: 1 });
+    expect(normalizeSymbol("KAS-USDC")).toEqual({ symbol: "KAS", scale: 1 });
     expect(normalizeSymbol("SOL-USD-PERP").symbol).toBe("SOL");
     expect(normalizeSymbol("SOL_USDC_PERP").symbol).toBe("SOL");
     expect(normalizeSymbol("SOL-USD").symbol).toBe("SOL");

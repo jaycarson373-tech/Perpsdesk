@@ -1,5 +1,6 @@
 import type { MarketSnapshot, OrderBook, VenueAdapter } from "../types.js";
 import { getJson, n } from "./http.js";
+import { normalizeSymbol } from "./symbols.js";
 
 /**
  * RISEx (rise.trade, RISE chain) via its public REST API. Ported from perpbot/venues/risex.py, re-verified live 2026-12-10.
@@ -43,8 +44,9 @@ export function risexSymbol(m: RisexMarket): string | undefined {
   const name = String(m.config?.name ?? m.display_name ?? "");
   const [base, quote] = name.split("/");
   if (!base || quote !== "USDC") return undefined; // "USDC [deprecated-...]" fails this too
-  return base.trim().toUpperCase();
+  return normalizeSymbol(base.trim()).symbol;
 }
+const risexScale = (m: RisexMarket) => normalizeSymbol(String(m.config?.name ?? m.display_name ?? "").split("/")[0].trim()).scale;
 
 /** Per-HOUR fraction. funding_rate_8h is the 8h-equivalent, so /8; else current_funding_rate. */
 export function risexFundingHourly(m: RisexMarket): number {
@@ -79,8 +81,9 @@ export function createRisex(env: RisexEnv = (process.env.RISEX_ENV as RisexEnv) 
       const now = Date.now();
       const out: MarketSnapshot[] = [];
       for (const m of ms) {
-        const px = n(m.mark_price ?? m.last_price);
-        if (!(px > 0)) continue;
+        const raw = n(m.mark_price ?? m.last_price);
+        if (!(raw > 0)) continue;
+        const px = raw / risexScale(m);
         const intervalH = n(m.funding_interval) / NS / 3_600_000 || 1;
         const next = n(m.next_funding_time) / NS;
         out.push({
@@ -92,7 +95,7 @@ export function createRisex(env: RisexEnv = (process.env.RISEX_ENV as RisexEnv) 
           fundingIntervalHours: intervalH,
           nextFundingTs: next > 0 ? next : undefined,
           marketOpen: Boolean(m.active) && m.config?.unlocked !== false && !m.reduce_only,
-          openInterestUsd: Number.isFinite(n(m.open_interest)) ? n(m.open_interest) * px : undefined,
+          openInterestUsd: Number.isFinite(n(m.open_interest)) ? n(m.open_interest) * raw : undefined,
           volume24hUsd: Number.isFinite(n(m.quote_volume_24h)) ? n(m.quote_volume_24h) : undefined,
           ts: now,
         });
@@ -105,8 +108,9 @@ export function createRisex(env: RisexEnv = (process.env.RISEX_ENV as RisexEnv) 
       if (!m) throw new Error(`risex: unknown symbol ${symbol}`);
       const b = unwrap(await getJson<Wrapped<{ bids?: { price: string; quantity: string }[]; asks?: { price: string; quantity: string }[] }>>(
         `${base}/v1/orderbook?market_id=${m.market_id}&limit=50`));
+      const k = risexScale(m);
       const lv = (xs: { price: string; quantity: string }[] = []) =>
-        xs.map((l): [number, number] => [n(l.price), n(l.quantity)]).filter(([p, s]) => p > 0 && s > 0);
+        xs.map((l): [number, number] => [n(l.price) / k, n(l.quantity) * k]).filter(([p, s]) => p > 0 && s > 0);
       return { venue: id, symbol, bids: lv(b.bids), asks: lv(b.asks), ts: Date.now() } satisfies OrderBook;
     },
     async fetchFundingHistory(symbol, hours) {
@@ -121,7 +125,8 @@ export function createRisex(env: RisexEnv = (process.env.RISEX_ENV as RisexEnv) 
     marketInfo(symbol) {
       const m = bySym.get(symbol);
       if (!m) return undefined;
-      return { tick: n(m.config?.step_price), lot: n(m.config?.step_size), minOrderBase: n(m.config?.min_order_size), maxLeverage: n(m.config?.max_leverage) };
+      const k = risexScale(m);
+      return { tick: n(m.config?.step_price) / k, lot: n(m.config?.step_size) * k, minOrderBase: n(m.config?.min_order_size) * k, maxLeverage: n(m.config?.max_leverage) };
     },
   };
 }

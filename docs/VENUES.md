@@ -45,6 +45,30 @@ Verified live 2026-12-10. Base `https://api.rise.trade` (testnet `api.testnet.ri
 - Fees ([docs](https://docs.risechain.com/docs/risex/trading/fees)), 14-day volume tiers: under $5M taker 3 bps / maker 1 bp; $5M 2.5/0.75; $25M 2.1/0.5; $100M 1.7/0.25; $500M+ 1.55/0. No maker rebate program (MM fee-tier trials via Discord ticket).
 - Trading: register an API-wallet signer once, then EIP-712 permits per action. Not wired.
 
+## TxFlow (txflow.com, own L1)
+
+Verified live 2026-12-10. `POST https://rpc.txflow.com/info` with header `x-api-version: 2026-08-16` (testnet `rpc.txflow-testnet.xyz`).
+- `perpMeta`: ~237 live markets keyed by numeric `index`. HL-style bulk reads (`metaAndAssetCtxs`, `allMids`, `fundingHistory`) are 403, so the adapter keeps one WebSocket on `allAssetCtxs` (ping every 10s).
+- Funding is **percent** per 1h (0.00125 = 0.00125%/h; 180+ markets sit at that baseline). OI in base units. No public funding history and no 24h volume on the WS.
+- Fees VIP0: maker 1.5 bps, taker 4.5 bps (14-day ladder down to 0 / 2.4). No rebate.
+- Points S1: 1.25M/week from volume, OI, activity, fees, TVL, referrals (weights secret). No public per-wallet points read.
+- Agent keys are trade-only (cannot withdraw). Geo: not for US, CN, SG, CA, UK.
+
+## Phoenix perps (phoenix.trade, Solana)
+
+Verified live 2026-12-10. `https://perp-api.phoenix.trade`, bare symbols (`SOL`, `kBONK`).
+- `/v1/view/exchange/markets` + `/v1/markets/stats/latest` (~116 markets incl. stocks, FX). Funding is **percent** per 1h. OI in base units.
+- `/v1/view/orderbook/{sym}` (CLOB + spline AMM), `/v1/funding/{sym}/rates` history (% per 1h). Ignore `/funding/overview` `fundingRate` (units differ per market).
+- Fees: taker 3.5 bps, maker 0.5 bps (FX 1/10). No points; Tailwind rebates 10% of funding paid on majors. Exchange is gated (invite/referral).
+
+## Arcus (arcus.xyz, Robinhood Chain)
+
+Verified live 2026-12-10. dYdX team x Robinhood, USDG collateral. `https://api.arcus.xyz` (testnet `api.testnet.arcus.xyz`).
+- `/v1/markets`: ~86 markets, "BTC-USD", "KBONK-USD" (x1000). Funding is a **fraction** per 1h (`fundingRate` last, `nextFundingRate` forecast). Max leverage = 1/`initialMarginFraction`. An OFFLINE "PEPE-USD" duplicates the live "KPEPE-USD"; the ONLINE one wins.
+- `/v1/l2OrderBook/{market}`, `/v1/fundingRates?market&from&to` (microseconds).
+- Fees (30-day): base 1.5/4.5 bps maker/taker; maker rebate only from $500M. Points S1 250k/week (formula not public). Public per-wallet `/v1/leaderboard?address=` (volume, fees, PnL; 1e9 = $1).
+- Ed25519 API keys registered by the wallet cannot withdraw. Not for US, CA, UK.
+
 ## Pacifica fee tiers (docs, 30-day volume, verified 2026-12-08)
 
 | Tier | Volume | Maker | Taker |

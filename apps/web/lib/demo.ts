@@ -25,11 +25,11 @@ import {
 
 const SLOT_MS = 5000;
 const HOURS_PER_YEAR = 24 * 365;
-const VENUES = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack", "variational", "real", "imperial", "risex"];
-const ADAPTERS = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack", "real", "imperial", "risex"];
+const VENUES = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack", "variational", "real", "imperial", "risex", "txflow", "phoenix", "arcus"];
+const ADAPTERS = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack", "real", "imperial", "risex", "txflow", "phoenix", "arcus"];
 // Same fees as the worker config (Pacifica, Lighter, Paradex verified live 2026-12-07).
-const TAKER: Record<string, number> = { hyperliquid: 0.00045, pacifica: 0.0004, lighter: 0, extended: 0.00025, paradex: 0.0002, backpack: 0.0005, real: 0.00019, imperial: 0.0001, risex: 0.0003 };
-const MAKER: Record<string, number> = { hyperliquid: 0.00015, pacifica: 0.00015, lighter: 0, extended: 0, paradex: 0, backpack: 0.0002, real: 0, imperial: 0.0001, risex: 0.0001 };
+const TAKER: Record<string, number> = { hyperliquid: 0.00045, pacifica: 0.0004, lighter: 0, extended: 0.00025, paradex: 0.0002, backpack: 0.0005, real: 0.00019, imperial: 0.0001, risex: 0.0003, txflow: 0.00045, phoenix: 0.00035, arcus: 0.00045 };
+const MAKER: Record<string, number> = { hyperliquid: 0.00015, pacifica: 0.00015, lighter: 0, extended: 0, paradex: 0, backpack: 0.0002, real: 0, imperial: 0.0001, risex: 0.0001, txflow: 0.00015, phoenix: 0.00005, arcus: 0.00015 };
 const FARM = ["pacifica", "lighter"];
 const SYMBOLS: Record<string, number> = { BTC: 95000, ETH: 3400, SOL: 190, HYPE: 32, WIF: 1.8, XPL: 1.1 };
 const INTERVAL: Record<string, Record<string, number>> = {
@@ -42,6 +42,9 @@ const INTERVAL: Record<string, Record<string, number>> = {
   real: { BTC: 1, ETH: 1, SOL: 1, HYPE: 1 },
   imperial: { BTC: 1, ETH: 1, SOL: 1, HYPE: 1 },
   risex: { BTC: 1, ETH: 1, SOL: 1, HYPE: 1 },
+  txflow: { BTC: 1, ETH: 1, SOL: 1, HYPE: 1 },
+  phoenix: { BTC: 1, ETH: 1, SOL: 1, HYPE: 1 },
+  arcus: { BTC: 1, ETH: 1, SOL: 1, HYPE: 1 },
 };
 const FSVO_SYMBOLS = ["BTC", "ETH", "SOL", "HYPE"];
 const TF_MIN: Record<Timeframe, number> = { "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "45m": 45, "1h": 60, "2h": 120, "3h": 180, "4h": 240 };
