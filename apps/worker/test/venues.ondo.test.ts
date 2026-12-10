@@ -51,6 +51,8 @@ describe("Ondo Perps adapter", () => {
     expect(btc.openInterestUsd).toBeCloseTo(49.2916 * 47356.883361, 0);
     expect(btc.volume24hUsd).toBeCloseTo(8423341.88, 2);
     expect(btc.marketOpen).toBe(true);
+    expect(btc.assetClass).toBe("crypto");
+    expect(ms[1].assetClass).toBe("rwa");
     const ng = ms[2];
     expect(ng.fundingHourly).toBeCloseTo(-0.0022561, 10);
     expect(ng.nextFundingHourly).toBeCloseTo(-0.0022745, 10);

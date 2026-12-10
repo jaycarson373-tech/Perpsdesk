@@ -17,7 +17,7 @@ import { normalizeSymbol } from "./symbols.js";
 const BASE = process.env.POPDEX_API ?? "https://app.popdex.xyz/api";
 const CONFIG_TTL_MS = 5 * 60_000; // the app caches symbol config for 5 min too
 
-interface PopdexSymbol { symbol: string; baseToken: string; status?: string; fundingInterval?: string; delistTime?: string | null }
+interface PopdexSymbol { symbol: string; baseToken: string; status?: string; assetClass?: string; fundingInterval?: string; delistTime?: string | null }
 interface PopdexTicker { symbol: string; markPrice?: string; fundingRate?: string; openInterest?: string; turnover24h?: string; status?: string }
 interface Page<T> { code: string; msg?: string; cursor?: string; total?: string; data: T | null }
 
@@ -37,6 +37,7 @@ export function popdexSnapshot(t: PopdexTicker, cfg: PopdexSymbol | undefined, v
     fundingHourly: Number.isFinite(n(t.fundingRate)) ? n(t.fundingRate) / (n(cfg?.fundingInterval) || 1) : 0,
     fundingIntervalHours: n(cfg?.fundingInterval) || 1,
     marketOpen: status === "Trading",
+    assetClass: cfg?.assetClass === "Crypto" ? "crypto" : cfg?.assetClass === "Rwa" ? "rwa" : undefined,
     openInterestUsd: Number.isFinite(oi) ? oi * raw : undefined,
     volume24hUsd: Number.isFinite(n(t.turnover24h)) ? n(t.turnover24h) : undefined,
     ts: now,

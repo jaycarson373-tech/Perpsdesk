@@ -113,7 +113,7 @@ Verified live 2026-12-10. A separate Lighter exchange (own accounts, books and f
 ## Ondo Perps (ondoperps.xyz)
 
 Verified live 2026-12-10 against the [OpenAPI spec](https://docs.ondoperps.xyz/api-reference/rest-spec.json). Base `https://api.ondoperps.xyz` (`ONDO_API`).
-- `GET /v1/perps/contracts`: 107 markets, 89 enabled (65 stocks, 12 ETFs, 6 commodities, 2 indices, 2 FX, 2 pre-IPO, 18 crypto). `fundingRate` is the last settled rate, a **fraction per hour**; `nextFundingRate` is the forecast. `openInterest` in base units (one side). `isClosed` flags off-hours (adapter sets `marketOpen: false`), `disabled` = delisted/not launched (skipped). No mark here.
+- `GET /v1/perps/contracts`: 107 markets, 89 enabled (65 stocks, 12 ETFs, 6 commodities, 2 indices, 2 FX, 2 pre-IPO, 18 crypto). `fundingRate` is the last settled rate, a **fraction per hour**; `nextFundingRate` is the forecast. `openInterest` in base units (one side). `isClosed` flags off-hours (adapter sets `marketOpen: false`), `disabled` = delisted/not launched (skipped). No mark here. `tags` (Crypto / Stock / ETF / Index / Commodity / FX / Pre-IPO) become `assetClass`, so funding arb treats Ondo's crypto perps as crypto and the rest as RWA sessions.
 - `GET /v1/perps/mark_prices` (mark), `/v1/perps/depth?market=BTC-USD.P&depth<=100`, `/v1/perps/funding_rate_history?market&startTime&limit` (newest first, 168h available).
 - Funding: hourly, interest 0.03%/day; equity perps use a 0.5 multiplier (baseline 0.0000063/h), crypto 1, pre-IPO 0.005; cap ±1%/h (BTC ±0.9%). Checked against arbxyz (BTC 0.00125 %/h, SP500 0.00063 %/h, identical).
 - Fees ([docs](https://docs.ondoperps.xyz/fees)), 14-day volume: base 0.02% / 0.05%; $3M 0.015/0.045; $15M 0.01/0.04; $75M 0.005/0.035; $350M 0/0.03; $1.5B -0.003/0.025; $5B -0.005/0.022. The "0.035% taker" figure is tier 3. `GET /v1/perps/fee_tiers` returns `403 forbidden_country` from our egress, so the US is probably restricted for trading; market data is not.
@@ -128,7 +128,7 @@ Verified live 2026-12-10. Vertex team, USDT0 collateral. Unified host `https://a
 ## Popdex (popdex.xyz)
 
 Verified live 2026-12-10. Bitget-built DEX on its own chain, USDT collateral. No public API docs (docs.popdex.xyz does not resolve); the adapter uses the web app's keyless reads at `https://app.popdex.xyz/api` (`POPDEX_API`).
-- `GET /v1/config/symbols?category=Futures`: 100 markets (45 crypto, 55 RWA), `fundingInterval` in hours (all 1), `status`, `delistTime`. Cached 5 min.
+- `GET /v1/config/symbols?category=Futures`: 100 markets (45 crypto, 55 RWA; `assetClass` passed through), `fundingInterval` in hours (all 1), `status`, `delistTime`. Cached 5 min.
 - `GET /v1/market/tickers?category=Futures&limit<=100&cursor=N`: `markPrice`, `fundingRate` (**fraction per 1h**), `openInterest` (base, one side), `turnover24h` (USD). Checked against arbxyz (BTC 0.00057 %/h, ETH 0.0011 %/h, OI $83.3M, identical).
 - `GET /v1/market/orderbook?category=Futures&symbol=BTCUSDT`: ~100 levels per side. No public funding history found.
 - Tickers: `BZ` = Brent (aliased to BRENTOIL), `CL` = WTI, `US500` = S&P 500 (SP500), `TECH100` = Nasdaq-100 (XYZ100), `kPEPE` x1000.

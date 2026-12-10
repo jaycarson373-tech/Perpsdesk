@@ -51,6 +51,8 @@ describe("Popdex adapter", () => {
     expect(pepe.openInterestUsd).toBeCloseTo(4996665 * 0.003641, 2);
     expect(btc.marketOpen).toBe(true);
     expect(samsung.marketOpen).toBe(false);
+    expect(btc.assetClass).toBe("crypto");
+    expect(brent.assetClass).toBe("rwa");
   });
 
   it("skips delisted markets", () => {

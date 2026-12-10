@@ -12,6 +12,8 @@ export interface MarketSnapshot {
   nextFundingHourly?: number;
   /** false for stock/RWA perps outside market hours (funding and prices behave differently). */
   marketOpen?: boolean;
+  /** Set only by venues that label it (Ondo tags, Popdex assetClass): "rwa" = stock / ETF / index / commodity / FX. */
+  assetClass?: "crypto" | "rwa";
   openInterestUsd?: number;
   volume24hUsd?: number;
   ts: number;

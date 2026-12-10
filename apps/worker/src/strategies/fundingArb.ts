@@ -4,7 +4,10 @@ import type { ExecCost } from "./execCost.js";
 import type { FundingHistory } from "./fundingHistory.js";
 import { underlyingOpen } from "./sessions.js";
 
-/** Venues that only list real-world assets: anything they list is a stock / commodity / FX symbol. */
+/**
+ * Venues whose unlabelled markets are real-world assets. Ondo also lists ~18 crypto perps (BTC, ETH, SOL, HYPE...),
+ * which it labels, so a snapshot's own assetClass wins over the venue default.
+ */
 const RWA_VENUES = new Set(["tradexyz", "ondo"]);
 
 export interface FundingArbOpportunity {
@@ -71,7 +74,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 
   const cover = (m: MarketSnapshot) => o.history?.avg(m.venue, m.symbol, DAY, now)?.coverage ?? 0;
   const F = CONFIG.fundingArb;
-  const rwa = new Set(markets.filter((m) => RWA_VENUES.has(m.venue)).map((m) => m.symbol));
+  const rwa = new Set(markets.filter((m) => m.assetClass === "rwa" || (RWA_VENUES.has(m.venue) && m.assetClass !== "crypto")).map((m) => m.symbol));
 
   const out: FundingArbOpportunity[] = [];
   for (const [symbol, ms] of bySymbol) {

@@ -33,4 +33,13 @@ describe("RWA sessions", () => {
     expect(o.flags.some((f) => f.startsWith("underlying closed"))).toBe(true);
     expect(o.mode).toBeNull();
   });
+  it("Ondo's crypto perps are not RWA, its stocks are", () => {
+    const m = (venue: string, symbol: string, f: number, assetClass?: "crypto" | "rwa") =>
+      ({ venue, symbol, markPx: 100, midPx: 100, fundingHourly: f, fundingIntervalHours: 1, ts: 0, openInterestUsd: 5e6, volume24hUsd: 5e6, assetClass });
+    const sat = at("2026-12-12T12:00:00Z");
+    const [btc] = scanFundingArb([m("ondo", "BTC", 0.001, "crypto"), m("risex", "BTC", -0.001)], { now: sat });
+    expect(btc.flags.some((f) => f.startsWith("underlying closed"))).toBe(false);
+    const [nke] = scanFundingArb([m("ondo", "NKE", 0.001, "rwa"), m("popdex", "NKE", -0.001)], { now: sat });
+    expect(nke.flags.some((f) => f.startsWith("underlying closed"))).toBe(true);
+  });
 });

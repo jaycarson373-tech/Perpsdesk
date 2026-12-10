@@ -29,6 +29,7 @@ interface OndoContract {
   nextFundingRateTimestamp?: string;
   openInterest?: string;
   usdVolume?: string;
+  tags?: string[] | null; // "Crypto" | "Stock" | "ETF" | "Index" | "Commodity" | "FX" | "Pre-IPO"
 }
 interface OndoMark { markPrice?: string }
 type Wrapped<T> = { success?: boolean; result: T };
@@ -52,6 +53,7 @@ export function ondoSnapshot(c: OndoContract, mark: OndoMark | undefined, venue:
     fundingIntervalHours: 1,
     nextFundingTs: Number.isFinite(nextTs) ? nextTs : undefined,
     marketOpen: !c.isClosed && !c.reduceOnly,
+    assetClass: c.tags?.length ? (c.tags.includes("Crypto") ? "crypto" : "rwa") : undefined,
     openInterestUsd: Number.isFinite(oi) ? oi * raw : undefined,
     volume24hUsd: Number.isFinite(n(c.usdVolume)) ? n(c.usdVolume) : undefined,
     ts: now,
