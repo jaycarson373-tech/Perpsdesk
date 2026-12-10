@@ -78,6 +78,19 @@ export function startServer(desk: Desk) {
         return send(res, 200, venues.map((v) => fitPointsModel(rows, v) ?? { venue: v, rows: rows.filter((r) => r.venue === v).length, note: "need 4+ rows" }));
       }
 
+      /* ---------- optimiser ---------- */
+      if (req.method === "GET" && url.pathname === "/api/optimizer") return send(res, 200, desk.optimizer.view());
+      if (req.method === "POST" && url.pathname === "/api/optimizer") {
+        const b = (await body(req)) as { action?: string; id?: string };
+        try {
+          if (b.action === "plan") return send(res, 200, { proposals: desk.optimizer.runPlanner(), view: desk.optimizer.view() });
+          if ((b.action === "apply" || b.action === "reject") && b.id) return send(res, 200, { proposal: desk.optimizer.decide(b.id, b.action), view: desk.optimizer.view() });
+        } catch (e) {
+          return send(res, 409, { error: e instanceof Error ? e.message : String(e) });
+        }
+        return send(res, 400, { error: "action must be plan, or apply / reject with an id" });
+      }
+
       /* ---------- settings ---------- */
       if (req.method === "GET" && url.pathname === "/api/settings") {
         return send(res, 200, {

@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: DeskSettings = clone({
   points: { ...CONFIG.points },
   fsvo: { symbols: [...CONFIG.fsvo.symbols], staleBars: CONFIG.fsvo.staleBars, source: CONFIG.fsvo.source, colour: CONFIG.fsvo.colour },
   desk: { ...CONFIG.desk },
+  optimizer: { ...CONFIG.optimizer },
   venues: Object.fromEntries(
     Object.values(VENUES).map((v) => [v.id, { enabled: v.enabled, liveEnabled: false, maxAccounts: v.maxAccountsConfirmed, takerFee: v.takerFee, makerFee: v.makerFee }]),
   ),
@@ -34,6 +35,7 @@ export function applySettings(s: DeskSettings) {
   CONFIG.fsvo.source = s.fsvo.source;
   CONFIG.fsvo.colour = s.fsvo.colour;
   Object.assign(CONFIG.desk, s.desk);
+  Object.assign(CONFIG.optimizer, s.optimizer);
   for (const [id, v] of Object.entries(s.venues)) {
     const cur = VENUES[id];
     if (!cur) continue; // a venue removed from code: keep the setting, ignore it

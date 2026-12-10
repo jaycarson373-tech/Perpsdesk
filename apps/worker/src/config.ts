@@ -107,6 +107,13 @@ export const CONFIG = {
   desk: {
     maxBookSymbols: num(process.env.MAX_BOOK_SYMBOLS, 8),
   },
+
+  /** Weekly optimiser (optimizer/optimizer.ts). Point value lets points count toward the score; 0 = PnL only. */
+  optimizer: {
+    pointValueUsd: num(process.env.OPT_POINT_VALUE_USD, 0),
+    everyDays: num(process.env.OPTIMIZE_EVERY_DAYS, 7),
+    autoApply: (bool(process.env.AUTO_OPTIMIZE, false) ? "on" : "off") as "on" | "off",
+  },
 };
 
 export type Timeframe = (typeof CONFIG.fsvo.timeframes)[number];

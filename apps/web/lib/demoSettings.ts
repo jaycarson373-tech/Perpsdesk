@@ -21,6 +21,7 @@ const DEFAULTS: DeskSettings = {
   points: { farmVenues: ["pacifica", "lighter"], maxCostApr: 0.1, maxCostBps: 3, rotateHours: 0 },
   fsvo: { symbols: ["BTC", "ETH", "SOL", "HYPE"], staleBars: 3, source: "code", colour: "dot" },
   desk: { maxBookSymbols: 8 },
+  optimizer: { pointValueUsd: 0, everyDays: 7, autoApply: "off" },
   venues: Object.fromEntries(
     VENUE_IDS.map((id) => [id, { enabled: ADAPTERS.has(id), liveEnabled: false, maxAccounts: 10, takerFee: FEES[id]?.[0] ?? 0, makerFee: FEES[id]?.[1] ?? 0 }]),
   ),
@@ -52,6 +53,9 @@ export const DEMO_FIELDS: FieldDesc[] = [
   { section: "FSVZO", path: "fsvo.staleBars", label: "Signal goes stale after", kind: "number", unit: "bars", min: 1, step: 1 },
   { section: "FSVZO", path: "fsvo.source", label: "Signal source", kind: "select", options: ["code", "webhook", "both"], help: "code = built-in FSVZO on Hyperliquid candles (no TradingView plan needed). webhook = TradingView alerts." },
   { section: "FSVZO", path: "fsvo.colour", label: "Colour rule", kind: "select", options: ["dot", "line"], help: "dot = perpbot states (overbought/oversold flip the colour). line = rising long, falling short, like the chart line." },
+  { section: "Optimiser", path: "optimizer.pointValueUsd", label: "Value of one point", kind: "number", unit: "$", min: 0, step: 0.01, help: "Lets points count toward each account's score. 0 = rank on PnL only." },
+  { section: "Optimiser", path: "optimizer.everyDays", label: "Run the planner every", kind: "number", unit: "days", min: 1, max: 60, step: 1 },
+  { section: "Optimiser", path: "optimizer.autoApply", label: "Auto-apply proposals", kind: "select", options: ["off", "on"], help: "off = proposals wait on the Optimiser page for you to approve. Changes stay inside the risk limits." },
   { section: "Desk", path: "desk.maxBookSymbols", label: "Order books fetched per venue per tick", kind: "number", min: 1, max: 40, step: 1, help: "More books = better cost estimates, more API calls." },
 ];
 

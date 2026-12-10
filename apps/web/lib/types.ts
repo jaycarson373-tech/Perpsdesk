@@ -151,6 +151,15 @@ export interface FieldDesc {
   step?: number;
   help?: string;
 }
+/** apps/worker/src/optimizer/* */
+export interface OptimizerOverride { sizeUsd?: number; leverage?: number; timeframe?: string; orderStyle?: "market" | "limit" }
+export interface OptimizerProposal {
+  id: string; ts: number; accountId: string; action: "scale_up" | "reseed"; reason: string; score: number; from?: string;
+  before: OptimizerOverride; set: OptimizerOverride; status: "pending" | "applied" | "rejected"; decidedAt?: number;
+}
+export interface OptimizerScore { accountId: string; venue: string; strategy: string; score: number; optScore: number; costPerPoint: number | null; netUsd: number; points: number | null; volumeUsd: number }
+export interface OptimizerView { scores: OptimizerScore[]; proposals: OptimizerProposal[]; lastPlannedAt: number | null; config: { pointValueUsd: number; everyDays: number; autoApply: "on" | "off" }; note?: string }
+
 /** apps/worker/src/points/rules.ts */
 export interface VenuePointsRules {
   venue: string;

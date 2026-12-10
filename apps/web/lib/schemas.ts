@@ -21,6 +21,10 @@ export const PointsEntrySchema = z.object({
 export const PointsBatchSchema = z.array(PointsEntrySchema).min(1).max(500);
 export const KillSchema = z.object({ on: z.boolean() });
 
+export const OptimizerActionSchema = z
+  .object({ action: z.enum(["plan", "apply", "reject"]), id: z.string().uuid().optional() })
+  .refine((b) => b.action === "plan" || !!b.id, "apply and reject need a proposal id");
+
 /** Envelope checks only: the worker validates the settings themselves against its full schema. */
 export const SettingsPostSchema = z.object({
   patch: z.record(z.unknown()).refine((p) => JSON.stringify(p).length < 50_000, "patch too large"),

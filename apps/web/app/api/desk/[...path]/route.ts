@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { demoAddPoints, demoFills, demoPoints, demoPointsCsv, demoPointsDraft, demoPointsModel, demoSetKill, demoState } from "@/lib/demo";
 import { DemoSettingsError, demoPreset, demoRevert, demoSettings, demoSettingsLog, demoUpdateSettings } from "@/lib/demoSettings";
 import { serverEnv } from "@/lib/env";
-import { FillsQuerySchema, KillSchema, PointsBatchSchema, PresetActionSchema, RevertSchema, SettingsPostSchema } from "@/lib/schemas";
+import { FillsQuerySchema, KillSchema, OptimizerActionSchema, PointsBatchSchema, PresetActionSchema, RevertSchema, SettingsPostSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +14,7 @@ const GET_ROUTES: Record<string, string> = {
   "points/model": "/api/points/model",
   "points/draft": "/api/points/draft",
   "points/rules": "/api/points/rules",
+  optimizer: "/api/optimizer",
   "points.csv": "/api/points.csv",
   settings: "/api/settings",
   "settings/log": "/api/settings/log",
@@ -25,9 +26,10 @@ const POST_ROUTES: Record<string, string> = {
   settings: "/api/settings",
   "settings/revert": "/api/settings/revert",
   presets: "/api/presets",
+  optimizer: "/api/optimizer",
 };
 /** Validated body per POST route. */
-const POST_SCHEMAS = { kill: KillSchema, settings: SettingsPostSchema, "settings/revert": RevertSchema, presets: PresetActionSchema } as const;
+const POST_SCHEMAS = { kill: KillSchema, settings: SettingsPostSchema, "settings/revert": RevertSchema, presets: PresetActionSchema, optimizer: OptimizerActionSchema } as const;
 
 // Recently seen idempotency keys (per server instance). Stops double-submits from retries and double taps.
 const g = globalThis as unknown as { __deskIdem?: Map<string, number> };
@@ -98,6 +100,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     if (key === "points") return json(demoPoints(), 200, "demo");
     if (key === "points/model") return json(demoPointsModel(), 200, "demo");
     if (key === "points/draft") return json(demoPointsDraft(), 200, "demo");
+    if (key === "optimizer") return json({ scores: [], proposals: [], lastPlannedAt: null, config: { pointValueUsd: 0, everyDays: 7, autoApply: "off" }, note: "Connect the worker: the optimiser ranks real paper/live results." }, 200, "demo");
     if (key === "points/rules") return json({ rules: [], advice: [], note: "Connect the worker to see each venue's points rules." }, 200, "demo");
     return new NextResponse(demoPointsCsv(), {
       headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="points-demo.csv"', "x-desk-source": "demo" },
@@ -172,6 +175,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         const b = body as { id: string; confirm?: string };
         return json(demoRevert(b.id, b.confirm), 200, source);
       }
+      if (key === "optimizer") { seen.delete(idem); return json({ error: "The optimiser needs the worker; demo mode has no results to rank." }, 400, source); }
       const b = body as { action: "save" | "load" | "clone" | "delete"; name: string; from?: string; description?: string };
       return json(demoPreset(b.action, b.name, b.from, b.description), 200, source);
     } catch (e) {

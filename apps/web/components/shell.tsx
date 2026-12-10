@@ -15,6 +15,7 @@ const NAV = [
   { href: "/accounts", label: "Accounts", short: "Accounts" },
   { href: "/fsvzo", label: "FSVZO signals", short: "FSVZO" },
   { href: "/points", label: "Points", short: "Points" },
+  { href: "/optimizer", label: "Optimiser", short: "Optimise" },
   { href: "/backtests", label: "Backtests", short: "Tests" },
   { href: "/settings", label: "Settings", short: "Settings" },
 ];

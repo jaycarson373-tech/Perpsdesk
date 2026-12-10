@@ -4,6 +4,7 @@ import { CONFIG, VENUES, type Timeframe } from "./config.js";
 import { Ledger, type AccountBook } from "./exec/ledger.js";
 import { checkRisk, paperExecute, paperMakerFill, type RiskContext } from "./exec/executor.js";
 import { SignalBook } from "./fsvo/signals.js";
+import { OptimizerController } from "./optimizer/controller.js";
 import { allPoints, weekStart } from "./points/points.js";
 import { applyOverrides, effectiveMode } from "./settings/apply.js";
 import { SettingsStore } from "./settings/store.js";
@@ -39,8 +40,10 @@ export class Desk {
   fundingHistory = FundingHistory.fromJSON(readJson("funding_history", {}));
 
   private pointsCache = { at: 0, byAccount: new Map<string, number>() };
+  optimizer: OptimizerController;
 
   constructor(private venues: VenueAdapter[], public settings = new SettingsStore()) {
+    this.optimizer = new OptimizerController(this.settings, () => this.snapshot().accounts, (m) => this.log(m));
     const saved = readJson<Record<string, AccountBook>>("ledger", {});
     for (const [k, v] of Object.entries(saved)) this.ledger.books.set(k, v);
   }
@@ -186,6 +189,7 @@ export class Desk {
 
     writeJson("ledger", Object.fromEntries(this.ledger.books));
     if (this.tickCount % 12 === 0) writeJson("funding_history", this.fundingHistory.toJSON());
+    if (this.tickCount % 60 === 0) this.optimizer.maybeRun();
   }
 
   private seeded = new Map<string, number>(); // `${venue}:${symbol}` -> last seeded ts
