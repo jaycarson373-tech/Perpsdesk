@@ -23,6 +23,7 @@ No configuration places real orders yet. `LIVE_TRADING` / `DRY_RUN` are respecte
 | Paradex | 63 | yes | no, accrues from first tick | 8h funding, normalised per hour |
 | Backpack | 89 | yes | yes | |
 | REAL (mainnet; `REAL_ENV=testnet` for testnet) | 12 (testnet 17) | yes, built from resting orders | yes (hourly settlements) | Added 2026-12-10. Mark is oracle-based (BTC ~4 bps above book mid); no OI / 24h volume in the indexer. See docs/VENUES.md |
+| Imperial | ~340 (most without funding) | yes, aggregated reference book | no (continuous accrual, no public history) | Added 2026-12-10. 1 bp per side. OI and 24h volume included. See docs/VENUES.md |
 | Imperial, Variational | none | none | none | No adapter yet (milestone 2). Their accounts show "no adapter yet (manual)" |
 
 All of these are public endpoints. **No API keys are needed for live data.**

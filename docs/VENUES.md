@@ -11,7 +11,7 @@ What each venue exposes, what it costs, and what is verified. "Verified" means c
 | Extended | `venues/extra.ts` | REST | API keys | 0 / 0.025% (unverified) | hourly | | | refuses US IPs, stock perps have off-hours |
 | Paradex | `venues/extra.ts` | REST | API keys | 0 / 0.02% API orders (verified) | 8h (per-market interval) | | | |
 | Backpack | `venues/extra.ts` | REST | API keys | 0.02% / 0.05% (unverified) | hourly | | | depth bids come ascending |
-| Imperial | none yet | | | 1 bp open + 1 bp close, no maker/taker split (docs) | | | | points below |
+| Imperial | `venues/imperial.ts` | | | 1 bp open + 1 bp close, no maker/taker split (docs) | | | | points below |
 | Variational | none yet | analytics only | RFQ, house (OLP) is every counterparty | **0 fees** (docs) | | | | settles on Arbitrum; points to Q4 2026 |
 
 ## REAL (real.xyz)
@@ -24,6 +24,17 @@ What each venue exposes, what it costs, and what is verified. "Verified" means c
 - **Who trades (mainnet, 6.4h sample 2026-12-10):** ~$27M/day pace, but 22 accounts; REAL's two designated market-maker accounts were 95.9% of two-sided volume, and fees were paid on 0.5% of trades. Outside flow was roughly $1M/day. Ask REAL how future points/rewards treat volume traded against their MMs before scaling volume there.
 - **Testnet:** 1,000 USDT on approval, top-up when under 200 (every 2h). Testnet has fee tiers with maker rebates that mainnet docs don't list; testnet insurance fund is empty (REAL confirmed), so liquidations/ADL behave differently from mainnet.
 - **Paper market maker on the mainnet tape** (fsvo-lab `lab/mm_sim.py`, first 6.4h run): quoting 1–3 bps from the last price filled ~$0.5–0.9M/day across all markets but lost ~$350–400 per $1M to adverse selection; ~10 bps was roughly breakeven at ~$100k/day. A full week is being tested.
+
+## Imperial (imperial.trade, Solana)
+
+Verified live 2026-12-10. Base `https://api.imperial.trade/api/v1` (the web app uses `api.imperial.space`, same backend). Market data needs no auth.
+
+- `GET /armada/markets`: about 340 markets (crypto, stocks, commodities, FX). `imperialFundingRate1hPct` is the rate Imperial charges, in **percent per hour**; null on most markets (no rate in force). `fundingRate1hPct` and `dailyQuoteTokenVolume` belong to the reference venue, not Imperial. `openInterest` is in base units.
+- `GET /armada/orderbook?asset=BTC&depth=N` (max 200): aggregated levels. Fills are priced off the combined Lighter + Hyperliquid books, so the book is a reference, not a CLOB.
+- Funding accrues every second on **entry notional** and settles when the position changes. No settlement time, no public per-market history.
+- Fees: 1 bp on open, 1 bp on close. Min order $10 (limits $15). Max leverage net of fees: BTC 232x, SOL ~180x, ETH ~99x.
+- Points endpoints are public (undocumented): `/points/me/{wallet}`, `/points/current-week/{wallet}`, `/points/history/{wallet}`, `/points/leaderboard?period=week`.
+- Trading needs a wallet-signed JWT (delegate keys supported); withdrawals need the wallet itself. Not wired.
 
 ## Pacifica fee tiers (docs, 30-day volume, verified 2026-12-08)
 
