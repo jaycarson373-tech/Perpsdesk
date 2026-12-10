@@ -46,6 +46,35 @@ export class Desk {
     this.optimizer = new OptimizerController(this.settings, () => this.snapshot().accounts, (m) => this.log(m));
     const saved = readJson<Record<string, AccountBook>>("ledger", {});
     for (const [k, v] of Object.entries(saved)) this.ledger.books.set(k, v);
+    // Open arb pairs survive restarts; without this the desk re-entered on every boot on top of live legs.
+    const pairs = readJson<{ funding?: FundingPair[]; spread?: SpreadPair[] }>("pairs", {});
+    this.fundingPairs = pairs.funding ?? [];
+    this.spreadPairs = pairs.spread ?? [];
+  }
+
+  private reconciled = false;
+
+  /**
+   * Once per boot, before any arb strategy runs: drop pairs with no position left, and close arb legs that belong to
+   * no known pair (orphans from a crash or an older build). FSVO / MM positions are left alone.
+   */
+  async reconcile(active: AccountStatus[]) {
+    this.reconciled = true;
+    const has = (acct: string, sym: string) => Math.abs(this.ledger.position(acct, sym).sizeBase) > 0;
+    this.fundingPairs = this.fundingPairs.filter((p) => has(p.shortAcct, p.symbol) || has(p.longAcct, p.symbol));
+    this.spreadPairs = this.spreadPairs.filter((p) => has(p.buyAcct, p.symbol) || has(p.sellAcct, p.symbol));
+    const covered = new Set([
+      ...this.fundingPairs.flatMap((p) => [`${p.shortAcct}:${p.symbol}`, `${p.longAcct}:${p.symbol}`]),
+      ...this.spreadPairs.flatMap((p) => [`${p.buyAcct}:${p.symbol}`, `${p.sellAcct}:${p.symbol}`]),
+    ]);
+    for (const a of active) {
+      if (a.strategy !== "funding_arb" && a.strategy !== "spread_arb") continue;
+      for (const [sym, pos] of Object.entries(this.ledger.book(a.id).positions)) {
+        if (!pos.sizeBase || covered.has(`${a.id}:${sym}`) || !this.markOf(a.venue, sym)) continue;
+        const ok = await this.market(a.id, a.venue, sym, pos.sizeBase > 0 ? "sell" : "buy", Math.abs(pos.sizeBase), a.strategy, "reconcile: orphan leg (no open pair)", true);
+        this.log(`${ok ? "closed" : "✗ could not close"} orphan ${a.id} ${sym}`);
+      }
+    }
   }
 
   log(msg: string) {
@@ -181,6 +210,7 @@ export class Desk {
     }
 
     if (!this.killSwitch) {
+      if (!this.reconciled) await this.reconcile(active);
       await this.runFundingArb(active);
       await this.runSpreadArb(active);
       this.runMarketMaking(active, prevBooks);
@@ -188,6 +218,7 @@ export class Desk {
     }
 
     writeJson("ledger", Object.fromEntries(this.ledger.books));
+    writeJson("pairs", { funding: this.fundingPairs, spread: this.spreadPairs });
     if (this.tickCount % 12 === 0) writeJson("funding_history", this.fundingHistory.toJSON());
     if (this.tickCount % 60 === 0) this.optimizer.maybeRun();
   }

@@ -166,3 +166,17 @@ describe("hedged-trade preflight", () => {
     expect(fa.scanFundingArb([m("a", 0), m("b", 60)])).toHaveLength(0);
   });
 });
+
+describe("arb pairs survive a restart", () => {
+  it("reloads open pairs, drops empty ones, and reconciles once", async () => {
+    const store2 = await import("../src/store/store.js");
+    const pair = (symbol: string) => ({ symbol, shortAcct: "w01-lighter", longAcct: "w01-pacifica", shortVenue: "lighter", longVenue: "pacifica", openedAt: 1 });
+    store2.writeJson("pairs", { funding: [pair("WLFI"), pair("DEAD")], spread: [] });
+    const desk = new eng.Desk([], store);
+    expect(desk.fundingPairs.map((p) => p.symbol)).toEqual(["WLFI", "DEAD"]);
+    desk.ledger.applyFill({ idempotencyKey: "p1", accountId: "w01-lighter", venue: "lighter", symbol: "WLFI", side: "sell", sizeBase: 100, px: 0.007, feeUsd: 0, maker: false, ts: 0 });
+    await desk.reconcile([]);
+    expect(desk.fundingPairs.map((p) => p.symbol)).toEqual(["WLFI"]); // DEAD had no position on either leg
+    store2.writeJson("pairs", {});
+  });
+});
