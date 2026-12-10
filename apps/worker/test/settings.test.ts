@@ -66,7 +66,7 @@ describe("settings store", () => {
     store.update({ accounts: { "w02-lighter": { sizeUsd: 80 } } });
     const e = store.update({ fundingArb: { minNetApr: 0.4 } })!;
     store.revert(e.id);
-    expect(store.get().fundingArb.minNetApr).toBe(0.15);
+    expect(store.get().fundingArb.minNetApr).toBe(0.1); // the default
     expect(store.get().accounts["w02-lighter"].sizeUsd).toBe(80);
     store.update({ accounts: { "w02-lighter": null } });
     expect(store.get().accounts["w02-lighter"]).toBeUndefined();

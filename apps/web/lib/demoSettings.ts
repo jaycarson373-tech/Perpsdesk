@@ -15,7 +15,7 @@ const FEES: Record<string, [number, number]> = {
 
 const DEFAULTS: DeskSettings = {
   risk: { maxNotionalPerAccountUsd: 500, maxLeverage: 5, dailyLossLimitUsd: 100, weeklyFeeBudgetUsd: 100 },
-  fundingArb: { minNetApr: 0.15, holdHours: 72, legNotionalUsd: 150, maxPriceGapPct: 0.02, maxPairs: 10, compound: "on", allocPct: 0.9, maxOiSharePct: 0.02, minVolume24hUsd: 100000, minLegOiUsd: 250000, minHistoryHours: 12, noHistoryHaircut: 0.4, maxBreakevenHours: 24, exitAfterHours: 2 },
+  fundingArb: { minNetApr: 0.1, holdHours: 72, legNotionalUsd: 150, maxPriceGapPct: 0.02, maxPairs: 10, compound: "on", allocPct: 0.9, maxOiSharePct: 0.02, minVolume24hUsd: 100000, minLegOiUsd: 250000, minHistoryHours: 6, noHistoryHaircut: 0.4, maxBreakevenHours: 48, exitAfterHours: 6 },
   spreadArb: { minNetBps: 3, closeAtBps: 1, maxHoldMinutes: 60 },
   marketMaking: { halfSpreadBps: 4, inventorySkewBps: 6, fsvoBiasBps: 3 },
   points: { farmVenues: ["pacifica", "lighter"], maxCostApr: 0.1, maxCostBps: 3, rotateHours: 0 },

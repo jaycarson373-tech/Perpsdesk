@@ -105,7 +105,7 @@ export const CONFIG = {
 
   fundingArb: {
     /** Minimum net APR after fees to flag an opportunity. */
-    minNetApr: num(process.env.FA_MIN_NET_APR, 0.15),
+    minNetApr: num(process.env.FA_MIN_NET_APR, 0.1),
     /** Hours we assume we hold the position when amortizing entry/exit fees. */
     holdHours: num(process.env.FA_HOLD_HOURS, 72),
     /** Leg size used to measure book slippage when ranking. */
@@ -120,12 +120,13 @@ export const CONFIG = {
     /** Each leg needs this much open interest for a profit trade: thin markets spike and can't be exited. */
     minLegOiUsd: num(process.env.FA_MIN_LEG_OI, 250_000),
     /** Profit trades need our own funding history on both legs for at least this many of the last 24h. */
-    minHistoryHours: num(process.env.FA_MIN_HISTORY_H, 12),
+    minHistoryHours: num(process.env.FA_MIN_HISTORY_H, 6),
     /** Without that history, rank on this share of the snapshot (spikes fade). */
     noHistoryHaircut: num(process.env.FA_NO_HISTORY_HAIRCUT, 0.4),
     /** Fees + spread must be earned back within this many hours. */
-    maxBreakevenHours: num(process.env.FA_MAX_BREAKEVEN_H, 24),
-    exitAfterHours: num(process.env.FA_EXIT_AFTER_HOURS, 2),
+    maxBreakevenHours: num(process.env.FA_MAX_BREAKEVEN_H, 48),
+    // Backtest 2026-12-10 (7d, 13 venues): 6h beat 2h; 0h (exit on first negative hour) lost 52% APR to churn.
+    exitAfterHours: num(process.env.FA_EXIT_AFTER_HOURS, 6),
   },
 
   spreadArb: {

@@ -67,13 +67,13 @@ export const DeskSettings = z
       /** Each leg needs this much open interest for a profit trade. */
       minLegOiUsd: usd(1_000_000_000).default(250_000),
       /** Profit trades need our own funding history on both legs for this many of the last 24h. */
-      minHistoryHours: z.number().finite().min(0).max(24).default(12),
+      minHistoryHours: z.number().finite().min(0).max(24).default(6),
       /** Without that history, rank on this share of the snapshot. */
       noHistoryHaircut: frac(0, 1).default(0.4),
       /** Costs must be earned back within this many hours. */
-      maxBreakevenHours: z.number().finite().min(1).max(24 * 30).default(24),
+      maxBreakevenHours: z.number().finite().min(1).max(24 * 30).default(48),
       /** Close only after the funding spread has been against us this long (and the pair no longer qualifies). Stops churn on noise. */
-      exitAfterHours: z.number().finite().min(0).max(24 * 14).default(2),
+      exitAfterHours: z.number().finite().min(0).max(24 * 14).default(6),
     }),
     spreadArb: z.object({
       minNetBps: z.number().finite().min(-50).max(500),
