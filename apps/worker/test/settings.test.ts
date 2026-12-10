@@ -180,3 +180,22 @@ describe("arb pairs survive a restart", () => {
     store2.writeJson("pairs", {});
   });
 });
+
+describe("compounding funding carry", () => {
+  const mk = (venue: string, fundingHourly: number, oi = 1e7, vol = 1e7) => ({ venue, symbol: "SOL", markPx: 100, midPx: 100, fundingHourly, fundingIntervalHours: 1, ts: 0, openInterestUsd: oi, volume24hUsd: vol });
+  it("ranks on the worst of now / 24h / 7d realized funding", async () => {
+    const { FundingHistory } = await import("../src/strategies/fundingHistory.js");
+    const h = new FundingHistory();
+    const now = Date.now();
+    for (let i = 24 * 7 - 1; i >= 0; i--) { h.record("lighter", "SOL", 0.0001, now - i * 3_600_000); h.record("pacifica", "SOL", 0, now - i * 3_600_000); }
+    const [o] = fa.scanFundingArb([mk("lighter", 0.001), mk("pacifica", 0)], { history: h });
+    expect(o.spreadHourly).toBeCloseTo(0.001);
+    expect(o.rankHourly).toBeCloseTo(0.0001, 6); // the spike this hour doesn't count, the 7d average does
+  });
+  it("exposes the carry settings with safe defaults", () => {
+    const s = store.get().fundingArb;
+    expect(s.compound).toBe("on");
+    expect(s.exitAfterHours).toBeGreaterThan(0);
+    expect(s.maxOiSharePct).toBeLessThanOrEqual(0.05);
+  });
+});

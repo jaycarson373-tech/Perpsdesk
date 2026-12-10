@@ -15,7 +15,7 @@ const FEES: Record<string, [number, number]> = {
 
 const DEFAULTS: DeskSettings = {
   risk: { maxNotionalPerAccountUsd: 500, maxLeverage: 5, dailyLossLimitUsd: 100, weeklyFeeBudgetUsd: 100 },
-  fundingArb: { minNetApr: 0.15, holdHours: 72, legNotionalUsd: 150, maxPriceGapPct: 0.02, maxPairs: 10 },
+  fundingArb: { minNetApr: 0.15, holdHours: 72, legNotionalUsd: 150, maxPriceGapPct: 0.02, maxPairs: 10, compound: "on", allocPct: 0.9, maxOiSharePct: 0.02, minVolume24hUsd: 25000, exitAfterHours: 2 },
   spreadArb: { minNetBps: 3, closeAtBps: 1, maxHoldMinutes: 60 },
   marketMaking: { halfSpreadBps: 4, inventorySkewBps: 6, fsvoBiasBps: 3 },
   points: { farmVenues: ["pacifica", "lighter"], maxCostApr: 0.1, maxCostBps: 3, rotateHours: 0 },
@@ -39,6 +39,11 @@ export const DEMO_FIELDS: FieldDesc[] = [
   { section: "Funding arb", path: "fundingArb.legNotionalUsd", label: "Leg size for cost estimate", kind: "number", unit: "$", min: 0, step: 10, help: "Book slippage is measured at this size." },
   { section: "Funding arb", path: "fundingArb.maxPriceGapPct", label: "Max cross-venue price gap", kind: "number", scale: 100, unit: "%", step: 0.1, help: "Bigger gaps usually mean two different contracts (redenominated token, different underlying). Never paired." },
   { section: "Funding arb", path: "fundingArb.maxPairs", label: "Max open pairs", kind: "number", min: 0, step: 1 },
+  { section: "Funding arb", path: "fundingArb.compound", label: "Compound", kind: "select", options: ["on", "off"], help: "on = legs sized from current equity x leverage x allocation, so profits roll into bigger positions. off = fixed per-account size." },
+  { section: "Funding arb", path: "fundingArb.allocPct", label: "Allocation per leg", kind: "number", scale: 100, unit: "%", step: 5, help: "Share of the smaller account's equity used per leg (times leverage). Leave headroom for margin moves." },
+  { section: "Funding arb", path: "fundingArb.maxOiSharePct", label: "Max share of open interest", kind: "number", scale: 100, unit: "%", step: 0.5, help: "Never hold more than this share of a market's OI on either venue: thin markets can't be exited cleanly." },
+  { section: "Funding arb", path: "fundingArb.minVolume24hUsd", label: "Min 24h volume", kind: "number", unit: "$", min: 0, step: 5000 },
+  { section: "Funding arb", path: "fundingArb.exitAfterHours", label: "Exit after spread negative for", kind: "number", unit: "h", min: 0, step: 0.5, help: "Funding is noisy hour to hour. Only close once the spread has been against us this long and the pair no longer qualifies." },
   { section: "Spread arb", path: "spreadArb.minNetBps", label: "Min net spread to open", kind: "number", unit: "bps", step: 0.5 },
   { section: "Spread arb", path: "spreadArb.closeAtBps", label: "Close when spread is at or below", kind: "number", unit: "bps", step: 0.5 },
   { section: "Spread arb", path: "spreadArb.maxHoldMinutes", label: "Close after", kind: "number", unit: "min", min: 1, step: 5 },

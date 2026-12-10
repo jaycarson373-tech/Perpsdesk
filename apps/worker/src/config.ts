@@ -88,6 +88,11 @@ export const CONFIG = {
     /** Cross-venue mark gap above this = different contracts, never paired. */
     maxPriceGapPct: num(process.env.FA_MAX_PRICE_GAP, 0.02),
     maxPairs: num(process.env.FA_MAX_PAIRS, 10),
+    compound: (process.env.FA_COMPOUND === "off" ? "off" : "on") as "on" | "off",
+    allocPct: num(process.env.FA_ALLOC_PCT, 0.9),
+    maxOiSharePct: num(process.env.FA_MAX_OI_SHARE, 0.02),
+    minVolume24hUsd: num(process.env.FA_MIN_VOL_24H, 25_000),
+    exitAfterHours: num(process.env.FA_EXIT_AFTER_HOURS, 2),
   },
 
   spreadArb: {

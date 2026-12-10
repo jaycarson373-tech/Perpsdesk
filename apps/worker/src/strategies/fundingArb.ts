@@ -71,7 +71,8 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
         if (hi.venue === lo.venue || hi.fundingHourly <= lo.fundingHourly) continue;
         const spreadHourly = hi.fundingHourly - lo.fundingHourly;
         const r24 = realized(hi, lo, DAY), r7 = realized(hi, lo, 7 * DAY);
-        const rankHourly = r24 === undefined ? spreadHourly : Math.min(spreadHourly, r24);
+        // Rank on the worst of now / 24h / 7d realized: a pair has to have paid consistently, not just this hour.
+        const rankHourly = Math.min(spreadHourly, ...[r24, r7].filter((x): x is number => x !== undefined));
 
         const feeCostFrac = 2 * ((VENUES[hi.venue]?.takerFee ?? 0.0005) + (VENUES[lo.venue]?.takerFee ?? 0.0005));
         const ch = o.costs?.get(`${hi.venue}:${symbol}`), cl = o.costs?.get(`${lo.venue}:${symbol}`);

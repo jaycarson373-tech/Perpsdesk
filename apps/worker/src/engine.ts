@@ -18,7 +18,7 @@ import type { MarketSnapshot, OrderBook, OrderIntent, Side, VenueAdapter } from 
 
 const fsvoSymbols = () => CONFIG.fsvo.symbols;
 
-interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number }
+interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number; negSince?: number }
 interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
 
 export class Desk {
@@ -50,6 +50,12 @@ export class Desk {
     const pairs = readJson<{ funding?: FundingPair[]; spread?: SpreadPair[] }>("pairs", {});
     this.fundingPairs = pairs.funding ?? [];
     this.spreadPairs = pairs.spread ?? [];
+  }
+
+  /** Account equity now: capital + realized + unrealized + funding - fees. */
+  private equityOf(a: { id: string; capitalUsd: number }) {
+    const b = this.ledger.book(a.id);
+    return a.capitalUsd + b.realizedPnlUsd + this.ledger.unrealized(a.id, this.marksMap()) + b.fundingUsd - b.feesUsd;
   }
 
   private reconciled = false;
@@ -255,7 +261,11 @@ export class Desk {
       const rotate = CONFIG.points.rotateHours > 0 && Date.now() - p.openedAt > CONFIG.points.rotateHours * 3_600_000;
       const opp = this.fundingOpps.find((o) => o.symbol === p.symbol && o.shortVenue === p.shortVenue && o.longVenue === p.longVenue);
       const stillWorth = opp?.mode != null;
-      const flipped = s.fundingHourly - l.fundingHourly <= 0;
+      const against = s.fundingHourly - l.fundingHourly <= 0;
+      if (against) p.negSince ??= Date.now();
+      else p.negSince = undefined;
+      // Funding is noisy: only exit once the spread has been against us for exitAfterHours AND the pair no longer qualifies.
+      const flipped = against && Date.now() - (p.negSince ?? Date.now()) >= CONFIG.fundingArb.exitAfterHours * 3_600_000;
       if ((flipped && !stillWorth) || rotate) {
         const sz = Math.abs(this.ledger.position(p.shortAcct, p.symbol).sizeBase);
         const lz = Math.abs(this.ledger.position(p.longAcct, p.symbol).sizeBase);
@@ -275,8 +285,22 @@ export class Desk {
       const pair = shorts.flatMap((s) => longs.map((l) => [s, l] as const)).sort((x, y) => Number(y[0].wallet === y[1].wallet) - Number(x[0].wallet === x[1].wallet))[0];
       if (!pair) continue;
       const [sa, la] = pair;
-      const px = this.markOf(o.shortVenue, o.symbol)!.markPx;
-      const size = Math.min(sa.variant.sizeUsd, la.variant.sizeUsd) * Math.min(sa.variant.leverage, la.variant.leverage) / px;
+      const sm = this.markOf(o.shortVenue, o.symbol)!, lm = this.markOf(o.longVenue, o.symbol);
+      const px = sm.markPx;
+      const lev = Math.min(sa.variant.leverage, la.variant.leverage);
+      // Compounding: size from current equity, so profits roll into bigger legs (and losses shrink them).
+      const legUsd = CONFIG.fundingArb.compound === "on"
+        ? Math.min(this.equityOf(sa), this.equityOf(la)) * CONFIG.fundingArb.allocPct * lev
+        : Math.min(sa.variant.sizeUsd, la.variant.sizeUsd) * lev;
+      // Liquidity gates: never a big share of either side's OI, never a market that barely trades.
+      const oiCap = CONFIG.fundingArb.maxOiSharePct * Math.min(sm.openInterestUsd ?? Infinity, lm?.openInterestUsd ?? Infinity);
+      if (legUsd > oiCap) continue;
+      const vols = [sm.volume24hUsd, lm?.volume24hUsd].filter((v): v is number => v !== undefined);
+      if (vols.some((v) => v < CONFIG.fundingArb.minVolume24hUsd)) continue;
+      // Stay inside the per-account notional cap (risk limits always win over compounding).
+      const legCapped = Math.min(legUsd, CONFIG.risk.maxNotionalPerAccountUsd * 0.98);
+      if (!(legCapped > 0)) continue;
+      const size = legCapped / px;
       const lpx = this.markOf(o.longVenue, o.symbol)?.markPx ?? px;
       if (this.preflight([{ accountId: sa.id, venue: o.shortVenue, symbol: o.symbol, side: "sell", sizeBase: size, px }, { accountId: la.id, venue: o.longVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: lpx }])) continue;
       const okS = await this.market(sa.id, o.shortVenue, o.symbol, "sell", size, "funding_arb", `open (${o.mode}): net APR ${(o.netApr * 100).toFixed(1)}%`);
