@@ -17,7 +17,7 @@ export const TvAlert = z.object({
 });
 export type TvAlert = z.infer<typeof TvAlert>;
 
-export interface SignalState { signal: "long" | "short" | "flat"; price?: number; ts: number }
+export interface SignalState { signal: "long" | "short" | "flat"; price?: number; ts: number; source?: string; value?: number; state?: string }
 
 const TF_MINUTES: Record<Timeframe, number> = { "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "45m": 45, "1h": 60, "2h": 120, "3h": 180, "4h": 240 };
 
@@ -35,10 +35,10 @@ export function normalizeSymbol(raw: string): string {
 export class SignalBook {
   private state = new Map<string, Map<Timeframe, SignalState>>();
 
-  ingest(a: TvAlert, now = Date.now()) {
+  ingest(a: TvAlert, now = Date.now(), extra: { value?: number; state?: string } = {}) {
     const sym = normalizeSymbol(a.symbol);
     const m = this.state.get(sym) ?? this.state.set(sym, new Map()).get(sym)!;
-    m.set(a.timeframe, { signal: a.signal, price: a.price, ts: now });
+    m.set(a.timeframe, { signal: a.signal, price: a.price, ts: now, source: a.indicator, ...extra });
     return sym;
   }
 

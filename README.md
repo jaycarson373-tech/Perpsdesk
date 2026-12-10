@@ -1,6 +1,6 @@
 # perps-desk
 
-Personal perp DEX desk: funding arb, spread arb, market making, FSVZO signals (TradingView webhooks),
+Personal perp DEX desk: funding arb, spread arb, market making, FSVZO signals (built in: the exact perpbot FSVZO on Hyperliquid candles, or TradingView webhooks),
 100-account manager with per-venue caps, weekly points log + points-formula reverse engineering.
 
 - Paper trading only. LIVE_TRADING=false and DRY_RUN=true by default; live signers are not implemented.
@@ -109,6 +109,7 @@ Worker (`apps/worker`, see `.env.example` for all). Strategy and risk values her
 | `SA_MIN_NET_BPS`, `SA_CLOSE_AT_BPS`, `SA_MAX_HOLD_MIN` | `3`, `1`, `60` | Spread arb. |
 | `MAX_BOOK_SYMBOLS` | `8` | Order books fetched per venue per tick. |
 | `FSVO_SYMBOLS` | `BTC,ETH,SOL` | Symbols FSVZO accounts trade. |
+| `FSVO_SOURCE` / `FSVO_COLOUR` | `code` / `dot` | Signal source (`code` = built-in FSVZO, `webhook` = TradingView, `both`) and colour rule (`dot` = perpbot states, `line` = rising/falling). Both editable in Settings. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | empty | Optional mirror. Worker only, never in the dashboard. |
 
 Dashboard (`apps/web`): `DESK_API_URL`, `DESK_ADMIN_TOKEN`, `DASHBOARD_PASSWORD`, `DASHBOARD_USER`, `ALLOW_PUBLIC_DASHBOARD` (table above).

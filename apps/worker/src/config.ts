@@ -98,6 +98,10 @@ export const CONFIG = {
     /** Signals older than this many bars of their own timeframe are treated as stale. */
     staleBars: 3,
     symbols: (process.env.FSVO_SYMBOLS ?? "BTC,ETH,SOL").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean),
+    /** Where signals come from: the built-in FSVZO on Hyperliquid candles, TradingView webhooks, or both. */
+    source: (process.env.FSVO_SOURCE ?? "code") as FsvoSource,
+    /** "dot": perpbot's state colours (overbought counts as red). "line": rising = long, falling = short. */
+    colour: (process.env.FSVO_COLOUR ?? "dot") as FsvoColour,
   },
 
   desk: {
@@ -106,3 +110,5 @@ export const CONFIG = {
 };
 
 export type Timeframe = (typeof CONFIG.fsvo.timeframes)[number];
+export type FsvoSource = "code" | "webhook" | "both";
+export type FsvoColour = "dot" | "line";

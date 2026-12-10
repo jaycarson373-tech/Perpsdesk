@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS: DeskSettings = clone({
   spreadArb: { ...CONFIG.spreadArb },
   marketMaking: { ...CONFIG.marketMaking },
   points: { ...CONFIG.points },
-  fsvo: { symbols: [...CONFIG.fsvo.symbols], staleBars: CONFIG.fsvo.staleBars },
+  fsvo: { symbols: [...CONFIG.fsvo.symbols], staleBars: CONFIG.fsvo.staleBars, source: CONFIG.fsvo.source, colour: CONFIG.fsvo.colour },
   desk: { ...CONFIG.desk },
   venues: Object.fromEntries(
     Object.values(VENUES).map((v) => [v.id, { enabled: v.enabled, liveEnabled: false, maxAccounts: v.maxAccountsConfirmed, takerFee: v.takerFee, makerFee: v.makerFee }]),
@@ -31,6 +31,8 @@ export function applySettings(s: DeskSettings) {
   Object.assign(CONFIG.points, { ...s.points, farmVenues: [...s.points.farmVenues] });
   CONFIG.fsvo.symbols = [...s.fsvo.symbols];
   CONFIG.fsvo.staleBars = s.fsvo.staleBars;
+  CONFIG.fsvo.source = s.fsvo.source;
+  CONFIG.fsvo.colour = s.fsvo.colour;
   Object.assign(CONFIG.desk, s.desk);
   for (const [id, v] of Object.entries(s.venues)) {
     const cur = VENUES[id];

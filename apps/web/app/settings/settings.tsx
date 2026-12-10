@@ -16,10 +16,12 @@ const clean = (n: number) => Number(n.toPrecision(10));
 
 function toDisplay(f: FieldDesc, v: unknown): string {
   if (f.kind === "number") return typeof v === "number" ? String(clean(v * (f.scale ?? 1))) : "";
+  if (f.kind === "select") return typeof v === "string" ? v : "";
   return Array.isArray(v) ? v.join(", ") : "";
 }
 function fromDisplay(f: FieldDesc, s: string): unknown {
   if (f.kind === "number") return s.trim() === "" ? NaN : clean(Number(s) / (f.scale ?? 1));
+  if (f.kind === "select") return s;
   return s.split(",").map((x) => x.trim()).filter(Boolean).map((x) => (f.path === "fsvo.symbols" ? x.toUpperCase() : x.toLowerCase()));
 }
 /** Builds {a: {b: v}} from "a.b". */
@@ -176,6 +178,10 @@ function Tuning({ s, onSaved }: { s: NonNullable<ReturnType<typeof useSettings>[
               );
             })}
           </div>
+        ) : f.kind === "select" ? (
+          <select id={id} className={`field ${dirty ? "border-amber" : ""}`} value={draft[f.path]} onChange={(e) => setDraft({ ...draft, [f.path]: e.target.value })}>
+            {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
         ) : (
           <input id={id} className={`field num ${dirty ? "border-amber" : ""}`} inputMode={f.kind === "number" ? "decimal" : "text"} type={f.kind === "number" ? "number" : "text"}
             step={f.step} min={f.min !== undefined ? f.min * (f.scale ?? 1) : undefined} max={f.max !== undefined ? f.max * (f.scale ?? 1) : undefined}

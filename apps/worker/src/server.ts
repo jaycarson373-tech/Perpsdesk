@@ -36,6 +36,7 @@ export function startServer(desk: Desk) {
         const parsed = TvAlert.safeParse(await body(req));
         if (!parsed.success) return send(res, 400, { error: parsed.error.flatten() });
         if (!safeEq(parsed.data.secret, CONFIG.tradingViewSecret)) return send(res, 401, { error: "bad secret" });
+        if (CONFIG.fsvo.source === "code") return send(res, 409, { error: "FSVZO signal source is set to code (built-in); webhooks are ignored. Change it in Settings." });
         const sym = desk.signals.ingest(parsed.data);
         desk.log(`FSVO ${sym} ${parsed.data.timeframe} -> ${parsed.data.signal}`);
         return send(res, 200, { ok: true, symbol: sym });

@@ -142,7 +142,8 @@ export interface FieldDesc {
   path: string;
   section: string;
   label: string;
-  kind: "number" | "list" | "venues";
+  kind: "number" | "list" | "venues" | "select";
+  options?: string[];
   scale?: number;
   unit?: string;
   min?: number;

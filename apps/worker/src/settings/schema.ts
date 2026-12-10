@@ -76,6 +76,8 @@ export const DeskSettings = z
     fsvo: z.object({
       symbols: symbols.min(1),
       staleBars: z.number().int().min(1).max(50),
+      source: z.enum(["code", "webhook", "both"]).default("code"),
+      colour: z.enum(["dot", "line"]).default("dot"),
     }),
     desk: z.object({
       maxBookSymbols: z.number().int().min(1).max(40),
@@ -91,7 +93,9 @@ export interface FieldDesc {
   path: string; // dotted path into DeskSettings
   section: string;
   label: string;
-  kind: "number" | "list" | "venues";
+  kind: "number" | "list" | "venues" | "select";
+  /** Choices for kind "select". */
+  options?: string[];
   /** Display scale: value shown = stored * scale (e.g. 100 for percents). */
   scale?: number;
   unit?: string;
@@ -128,6 +132,8 @@ export const FIELDS: FieldDesc[] = [
 
   { section: "FSVZO", path: "fsvo.symbols", label: "Symbols", kind: "list", help: "Comma-separated. Also the symbols market makers quote." },
   { section: "FSVZO", path: "fsvo.staleBars", label: "Signal goes stale after", kind: "number", unit: "bars", min: 1, step: 1 },
+  { section: "FSVZO", path: "fsvo.source", label: "Signal source", kind: "select", options: ["code", "webhook", "both"], help: "code = built-in FSVZO on Hyperliquid candles (no TradingView plan needed). webhook = TradingView alerts." },
+  { section: "FSVZO", path: "fsvo.colour", label: "Colour rule", kind: "select", options: ["dot", "line"], help: "dot = perpbot states (overbought/oversold flip the colour). line = rising long, falling short, like the chart line." },
 
   { section: "Desk", path: "desk.maxBookSymbols", label: "Order books fetched per venue per tick", kind: "number", min: 1, max: 40, step: 1, help: "More books = better cost estimates, more API calls." },
 ];
