@@ -31,6 +31,8 @@ export const VENUES: Record<VenueId, VenueConfig> = {
   variational: { id: "variational", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_VARIATIONAL, 10) },
   // REAL mainnet beta, verified 2026-12-10 (docs + /markets fees): maker 0%, taker 0.019%. Adapter: venues/real.ts.
   real: { id: "real", enabled: true, takerFee: 0.00019, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_REAL, 10) },
+  // RISEx (RISE chain), docs.risechain.com fees, tier 1 (<$5M 14d): taker 3 bps, maker 1 bp. Adapter: venues/risex.ts.
+  risex: { id: "risex", enabled: true, takerFee: 0.0003, makerFee: 0.0001, maxAccountsConfirmed: num(process.env.MAX_ACCTS_RISEX, 10) },
   // Imperial (Solana), verified 2026-12-10 (docs + live quote feeBps 1.0): 1 bp per side, no maker/taker split. Adapter: venues/imperial.ts.
   imperial: { id: "imperial", enabled: true, takerFee: 0.0001, makerFee: 0.0001, maxAccountsConfirmed: num(process.env.MAX_ACCTS_IMPERIAL, 10) },
 };

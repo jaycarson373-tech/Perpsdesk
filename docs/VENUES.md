@@ -36,6 +36,15 @@ Verified live 2026-12-10. Base `https://api.imperial.trade/api/v1` (the web app 
 - Points endpoints are public (undocumented): `/points/me/{wallet}`, `/points/current-week/{wallet}`, `/points/history/{wallet}`, `/points/leaderboard?period=week`.
 - Trading needs a wallet-signed JWT (delegate keys supported); withdrawals need the wallet itself. Not wired.
 
+## RISEx (rise.trade, RISE chain)
+
+Verified live 2026-12-10. Base `https://api.rise.trade` (testnet `api.testnet.rise.trade`, `RISEX_ENV=testnet`). Ported from perpbot.
+
+- `GET /v1/markets`: about 67 markets, "BTC/USDC". `current_funding_rate` is a fraction per hour (settles hourly; `funding_rate_8h` = x8). Times are nanoseconds. `open_interest` in base units.
+- `GET /v1/orderbook?market_id=1&limit=N`: price levels. `GET /v1/markets/id/{id}/funding-rate-history?limit=N`: hourly history, up to 168 rows (7 days).
+- Fees ([docs](https://docs.risechain.com/docs/risex/trading/fees)), 14-day volume tiers: under $5M taker 3 bps / maker 1 bp; $5M 2.5/0.75; $25M 2.1/0.5; $100M 1.7/0.25; $500M+ 1.55/0. No maker rebate program (MM fee-tier trials via Discord ticket).
+- Trading: register an API-wallet signer once, then EIP-712 permits per action. Not wired.
+
 ## Pacifica fee tiers (docs, 30-day volume, verified 2026-12-08)
 
 | Tier | Volume | Maker | Taker |

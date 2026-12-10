@@ -7,8 +7,9 @@ import { backpack, extended, paradex } from "./extra.js";
 import { pacifica } from "./pacifica.js";
 import { real } from "./real.js";
 import { imperial } from "./imperial.js";
+import { risex } from "./risex.js";
 
-const LIVE: Record<string, VenueAdapter> = { hyperliquid, pacifica, lighter, extended, paradex, backpack, real, imperial };
+const LIVE: Record<string, VenueAdapter> = { hyperliquid, pacifica, lighter, extended, paradex, backpack, real, imperial, risex };
 
 /** Venues with a working adapter. Mock mode simulates exactly these, so mock and live show the same venue set. */
 export const ADAPTER_IDS = Object.keys(LIVE);
