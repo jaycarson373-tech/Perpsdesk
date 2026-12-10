@@ -2,8 +2,6 @@ import type { MarketSnapshot, OrderBook, VenueAdapter } from "../types.js";
 import { n, postJson } from "./http.js";
 import { SymbolMap } from "./symbols.js";
 
-const syms = new SymbolMap();
-
 const INFO = "https://api.hyperliquid.xyz/info";
 
 interface AssetCtx {
@@ -13,7 +11,8 @@ interface AssetCtx {
   openInterest: string; // in base units
   dayNtlVlm: string;
 }
-type MetaAndCtxs = [{ universe: { name: string }[] }, AssetCtx[]];
+interface Asset { name: string; isDelisted?: boolean; growthMode?: string | null }
+type MetaAndCtxs = [{ universe: Asset[] }, AssetCtx[]];
 
 interface L2Book {
   coin: string;
@@ -21,38 +20,56 @@ interface L2Book {
   levels: [{ px: string; sz: string; n: number }[], { px: string; sz: string; n: number }[]];
 }
 
-/** Hyperliquid funding is paid hourly; `funding` from metaAndAssetCtxs is the hourly rate. */
-export const hyperliquid: VenueAdapter = {
-  id: "hyperliquid",
-  async fetchMarkets() {
-    const [meta, ctxs] = await postJson<MetaAndCtxs>(INFO, { type: "metaAndAssetCtxs" });
-    const ts = Date.now();
-    return meta.universe.map((u, i): MarketSnapshot => {
-      const c = ctxs[i];
-      const { symbol, scale } = syms.add(u.name);
-      const mark = n(c.markPx) / scale;
-      return {
-        venue: "hyperliquid",
-        symbol,
-        markPx: mark,
-        midPx: c.midPx ? n(c.midPx) / scale : mark,
-        fundingHourly: n(c.funding),
-        fundingIntervalHours: 1,
-        openInterestUsd: n(c.openInterest) * scale * mark,
-        volume24hUsd: n(c.dayNtlVlm),
-        ts,
-      };
-    });
-  },
-  async fetchFundingHistory(symbol, hours) {
-    // Verified live: [{coin, fundingRate (hourly), premium, time}]
-    const rows = await postJson<{ fundingRate: string; time: number }[]>(INFO, { type: "fundingHistory", coin: syms.get(symbol).raw, startTime: Date.now() - hours * 3_600_000 });
-    return rows.map((r) => ({ ts: r.time, hourly: n(r.fundingRate) }));
-  },
-  async fetchBook(symbol) {
-    const { raw, scale } = syms.get(symbol);
-    const b = await postJson<L2Book>(INFO, { type: "l2Book", coin: raw });
-    const map = (lv: { px: string; sz: string }[]) => lv.map((l) => [n(l.px) / scale, n(l.sz) * scale] as [number, number]);
-    return { venue: "hyperliquid", symbol, bids: map(b.levels[0]), asks: map(b.levels[1]), ts: b.time } satisfies OrderBook;
-  },
-};
+/**
+ * Hyperliquid funding is paid hourly; `funding` from metaAndAssetCtxs is the hourly rate.
+ * `dex` selects a HIP-3 builder dex on the same chain and API: "xyz" is trade.xyz (stocks, commodities, FX), the
+ * deepest RWA perps anywhere. Its tickers come back as "xyz:NATGAS" and that full name is what l2Book and
+ * fundingHistory take. HIP-3 fees are 2x the core rate, cut 90% in growth mode (0.009% taker), so with
+ * `growthOnly` we list only growth-mode markets and one venue fee is right for all of them.
+ */
+export function createHyperliquid(opts: { id?: string; dex?: string; growthOnly?: boolean } = {}): VenueAdapter {
+  const id = opts.id ?? "hyperliquid";
+  const syms = new SymbolMap();
+  const prefix = opts.dex ? `${opts.dex}:` : "";
+  return {
+    id,
+    async fetchMarkets() {
+      const [meta, ctxs] = await postJson<MetaAndCtxs>(INFO, opts.dex ? { type: "metaAndAssetCtxs", dex: opts.dex } : { type: "metaAndAssetCtxs" });
+      const ts = Date.now();
+      const out: MarketSnapshot[] = [];
+      meta.universe.forEach((u, i) => {
+        const c = ctxs[i];
+        if (!c || u.isDelisted || (opts.growthOnly && u.growthMode !== "enabled")) return;
+        const { symbol, scale } = syms.add(prefix && u.name.startsWith(prefix) ? u.name.slice(prefix.length) : u.name, u.name);
+        const mark = n(c.markPx) / scale;
+        if (!(mark > 0)) return;
+        out.push({
+          venue: id,
+          symbol,
+          markPx: mark,
+          midPx: c.midPx ? n(c.midPx) / scale : mark,
+          fundingHourly: n(c.funding),
+          fundingIntervalHours: 1,
+          openInterestUsd: n(c.openInterest) * scale * mark,
+          volume24hUsd: n(c.dayNtlVlm),
+          ts,
+        });
+      });
+      return out;
+    },
+    async fetchFundingHistory(symbol, hours) {
+      // Verified live (core and xyz): [{coin, fundingRate (hourly), premium, time}]
+      const rows = await postJson<{ fundingRate: string; time: number }[]>(INFO, { type: "fundingHistory", coin: syms.get(symbol).raw, startTime: Date.now() - hours * 3_600_000 });
+      return rows.map((r) => ({ ts: r.time, hourly: n(r.fundingRate) }));
+    },
+    async fetchBook(symbol) {
+      const { raw, scale } = syms.get(symbol);
+      const b = await postJson<L2Book>(INFO, { type: "l2Book", coin: raw });
+      const map = (lv: { px: string; sz: string }[]) => lv.map((l) => [n(l.px) / scale, n(l.sz) * scale] as [number, number]);
+      return { venue: id, symbol, bids: map(b.levels[0]), asks: map(b.levels[1]), ts: b.time } satisfies OrderBook;
+    },
+  };
+}
+
+export const hyperliquid = createHyperliquid();
+export const tradexyz = createHyperliquid({ id: "tradexyz", dex: "xyz", growthOnly: true });

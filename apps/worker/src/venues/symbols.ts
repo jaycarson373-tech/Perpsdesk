@@ -8,6 +8,14 @@
  * "kPEPE", Phoenix "kBONK") always means x1000; an uppercase K only for these, so KAITO / KAS / KMNO stay themselves. */
 const K_BASES = new Set(["BONK", "PEPE", "SHIB", "FLOKI", "LUNC", "NEIRO", "DOGS", "SATS", "CAT", "TOSHI", "XEC", "RATS", "BTT", "MOG", "CHEEMS", "WHY", "X"]);
 
+/** Same underlying, different ticker. Checked live 2026-12-10 against prices on every venue. NOT aliased on purpose:
+ * SPX (the SPX6900 token, not the S&P), GAS (NEO gas), PAXG / XAUT (gold tokens, not the XAU contract), SKHY (a
+ * different listing from SKHYNIX). The price-gap guard still refuses any pair whose prices disagree. */
+const ALIASES: Record<string, string> = {
+  XNG: "NATGAS", NG: "NATGAS", GOLD: "XAU", SILVER: "XAG", CL: "WTI", USOIL: "WTI", BRENT: "BRENTOIL",
+  PLATINUM: "XPT", COPPER: "XCU", SKHX: "SKHYNIX", SMSN: "SAMSUNG",
+};
+
 export function normalizeSymbol(raw: string): { symbol: string; scale: number } {
   const lowerK = /^k[A-Z0-9]/.test(raw);
   let s = raw.toUpperCase().replace(/[-_]?(USD[TC1]?)?[-_]?PERP$/, "").replace(/[-_/]?USD[TC1]?$/, "");
@@ -17,12 +25,13 @@ export function normalizeSymbol(raw: string): { symbol: string; scale: number } 
     scale = m[1] === "K" ? 1000 : Number(m[1]);
     s = m[2];
   }
-  return { symbol: s, scale };
+  return { symbol: ALIASES[s] ?? s, scale };
 }
 
 /** Remembers normalized -> raw ticker per venue so fetchBook can call the venue with its own name. */
 export class SymbolMap {
   private m = new Map<string, { raw: string; scale: number }>();
-  add(raw: string) { const r = normalizeSymbol(raw); this.m.set(r.symbol, { raw, scale: r.scale }); return r; }
+  /** `apiName` is what the venue's API takes when it differs from the ticker we normalize (trade.xyz "xyz:NATGAS"). */
+  add(raw: string, apiName = raw) { const r = normalizeSymbol(raw); this.m.set(r.symbol, { raw: apiName, scale: r.scale }); return r; }
   get(symbol: string) { return this.m.get(symbol) ?? { raw: symbol, scale: 1 }; }
 }

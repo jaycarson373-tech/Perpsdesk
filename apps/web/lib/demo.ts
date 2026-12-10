@@ -25,11 +25,13 @@ import {
 
 const SLOT_MS = 5000;
 const HOURS_PER_YEAR = 24 * 365;
-const VENUES = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack", "variational", "real", "imperial", "risex", "txflow", "phoenix", "arcus"];
-const ADAPTERS = ["hyperliquid", "pacifica", "lighter", "extended", "paradex", "backpack", "real", "imperial", "risex", "txflow", "phoenix", "arcus"];
+const VENUES = ["hyperliquid", "tradexyz", "pacifica", "lighter", "extended", "paradex", "backpack", "variational", "real", "imperial", "risex", "txflow", "phoenix", "arcus"];
+const ADAPTERS = ["hyperliquid", "tradexyz", "pacifica", "lighter", "extended", "paradex", "backpack", "real", "imperial", "risex", "txflow", "phoenix", "arcus"];
 // Same fees as the worker config (Pacifica, Lighter, Paradex verified live 2026-12-07).
-const TAKER: Record<string, number> = { hyperliquid: 0.00045, pacifica: 0.0004, lighter: 0, extended: 0.00025, paradex: 0.0002, backpack: 0.0005, real: 0.00019, imperial: 0.0001, risex: 0.0003, txflow: 0.00045, phoenix: 0.00035, arcus: 0.00045 };
-const MAKER: Record<string, number> = { hyperliquid: 0.00015, pacifica: 0.00015, lighter: 0, extended: 0, paradex: 0, backpack: 0.0002, real: 0, imperial: 0.0001, risex: 0.0001, txflow: 0.00015, phoenix: 0.00005, arcus: 0.00015 };
+/** Demo symbols are crypto majors, which trade.xyz (stocks / commodities / FX) does not list. */
+const CRYPTO_ADAPTERS = ADAPTERS.filter((v) => v !== "tradexyz");
+const TAKER: Record<string, number> = { hyperliquid: 0.00045, tradexyz: 0.00009, pacifica: 0.0004, lighter: 0, extended: 0.00025, paradex: 0.0002, backpack: 0.0005, real: 0.00019, imperial: 0.0001, risex: 0.0003, txflow: 0.00045, phoenix: 0.00035, arcus: 0.00045 };
+const MAKER: Record<string, number> = { hyperliquid: 0.00015, tradexyz: 0.00003, pacifica: 0.00015, lighter: 0, extended: 0, paradex: 0, backpack: 0.0002, real: 0, imperial: 0.0001, risex: 0.0001, txflow: 0.00015, phoenix: 0.00005, arcus: 0.00015 };
 const FARM = ["pacifica", "lighter"];
 const SYMBOLS: Record<string, number> = { BTC: 95000, ETH: 3400, SOL: 190, HYPE: 32, WIF: 1.8, XPL: 1.1 };
 const INTERVAL: Record<string, Record<string, number>> = {
@@ -107,8 +109,8 @@ function scanFunding(now: number): FundingArbOpportunity[] {
   const out: FundingArbOpportunity[] = [];
   const holdHours = 72;
   for (const symbol of Object.keys(SYMBOLS)) {
-    for (const hi of ADAPTERS) {
-      for (const lo of ADAPTERS) {
+    for (const hi of CRYPTO_ADAPTERS) {
+      for (const lo of CRYPTO_ADAPTERS) {
         const fh = fundingHourly(hi, symbol, now), fl = fundingHourly(lo, symbol, now);
         if (hi === lo || fh <= fl) continue;
         const spreadHourly = fh - fl;
@@ -152,7 +154,7 @@ function scanSpread(now: number): SpreadArbOpportunity[] {
   const out: SpreadArbOpportunity[] = [];
   for (const symbol of ["BTC", "ETH", "SOL", "HYPE"]) {
     const mid = pxs.get(symbol)!;
-    const quotes = ADAPTERS.map((v) => {
+    const quotes = CRYPTO_ADAPTERS.map((v) => {
       const skew = (r01(`sk:${v}:${symbol}:${slot}`) - 0.5) * 9e-4;
       const half = mid * (0.6 + r01(`hf:${v}:${symbol}:${slot}`) * 1.4) * 1e-4;
       const m = mid * (1 + skew);

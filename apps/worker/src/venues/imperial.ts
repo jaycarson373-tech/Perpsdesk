@@ -23,6 +23,8 @@ interface ImperialMarket {
   markPrice: number | null;
   indexPrice?: number | null;
   imperialFundingRate1hPct: number | null;
+  /** The reference venue's rate. Where Imperial has no rate of its own yet, it charges close to this once OI builds. */
+  fundingRate1hPct?: number | null;
   openInterest?: number | null;
   volume24hUsd?: number | null;
   maxLeverage?: number;
@@ -43,7 +45,8 @@ export function imperialSnapshot(m: ImperialMarket, venue: string, now: number):
     symbol,
     markPx: px,
     midPx: px,
-    fundingHourly: m.imperialFundingRate1hPct == null ? 0 : n(m.imperialFundingRate1hPct) / 100,
+    // No Imperial rate in force (no OI yet) is NOT 0%: once we hold a position it charges close to the reference rate.
+    fundingHourly: n(m.imperialFundingRate1hPct ?? m.fundingRate1hPct ?? 0) / 100,
     fundingIntervalHours: 1, // continuous accrual, quoted per hour
     marketOpen: !m.reduceOnly,
     openInterestUsd: m.openInterest == null ? undefined : n(m.openInterest) * raw,

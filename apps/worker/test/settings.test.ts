@@ -128,7 +128,7 @@ describe("funding arb price-gap guard", () => {
     const opps = fa.scanFundingArb([m("paradex", 0.05238, 0.001), m("backpack", 0.04933, -0.0005)]);
     expect(opps[0].flags.some((f) => f.startsWith("price gap 6.2%"))).toBe(true);
     expect(opps[0].mode).toBeNull();
-    store.update({ fundingArb: { maxPriceGapPct: 0.1 } });
+    store.update({ fundingArb: { maxPriceGapPct: 0.1, minLegOiUsd: 0, minHistoryHours: 0, noHistoryHaircut: 1 } });
     expect(fa.scanFundingArb([m("paradex", 0.05238, 0.001), m("backpack", 0.04933, -0.0005)])[0].mode).toBe("profit");
   });
 });

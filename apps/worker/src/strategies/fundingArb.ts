@@ -15,6 +15,8 @@ export interface FundingArbOpportunity {
   spreadHourly: number; // snapshot, interval-normalized
   realized24hHourly?: number; // what this pair actually paid over the last 24h
   realized7dHourly?: number;
+  /** Hours of the last 24h we observed funding on BOTH legs (our own samples + venue history). */
+  historyHours: number;
   rankHourly: number; // the spread used for ranking (conservative: min of snapshot and realized 24h when known)
   grossApr: number; // rankHourly annualized
   feeCostFrac: number; // taker fees, open + close, both legs
@@ -63,6 +65,9 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
     return a.hourly - b.hourly;
   };
 
+  const cover = (m: MarketSnapshot) => o.history?.avg(m.venue, m.symbol, DAY, now)?.coverage ?? 0;
+  const F = CONFIG.fundingArb;
+
   const out: FundingArbOpportunity[] = [];
   for (const [symbol, ms] of bySymbol) {
     if (ms.length < 2) continue;
@@ -71,8 +76,11 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
         if (hi.venue === lo.venue || hi.fundingHourly <= lo.fundingHourly) continue;
         const spreadHourly = hi.fundingHourly - lo.fundingHourly;
         const r24 = realized(hi, lo, DAY), r7 = realized(hi, lo, 7 * DAY);
+        const historyHours = 24 * Math.min(cover(hi), cover(lo));
         // Rank on the worst of now / 24h / 7d realized: a pair has to have paid consistently, not just this hour.
-        const rankHourly = Math.min(spreadHourly, ...[r24, r7].filter((x): x is number => x !== undefined));
+        // With no history (TxFlow, Imperial, new listings) we can't tell a spike from carry, so haircut the snapshot.
+        const realizedKnown = [r24, r7].filter((x): x is number => x !== undefined);
+        const rankHourly = realizedKnown.length ? Math.min(spreadHourly, ...realizedKnown) : spreadHourly * F.noHistoryHaircut;
 
         const feeCostFrac = 2 * ((VENUES[hi.venue]?.takerFee ?? 0.0005) + (VENUES[lo.venue]?.takerFee ?? 0.0005));
         const ch = o.costs?.get(`${hi.venue}:${symbol}`), cl = o.costs?.get(`${lo.venue}:${symbol}`);
@@ -85,8 +93,15 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
         if (r24 !== undefined && r24 < spreadHourly * 0.5) flags.push("snapshot spike (24h realized much lower)");
         if ((ch && !ch.fillable) || (cl && !cl.fillable)) flags.push("thin book at size");
         // Listed but dead (e.g. Imperial UMA: no rate in force, OI 0, volume 0). Unknown (undefined) is not dead.
-        const dead = (m: MarketSnapshot) => m.openInterestUsd === 0 && m.volume24hUsd === 0;
-        if (dead(hi) || dead(lo)) flags.push("dead market (no OI, no volume)");
+        const dead = (m: MarketSnapshot) => m.openInterestUsd === 0 || m.volume24hUsd === 0;
+        if (dead(hi) || dead(lo)) flags.push("dead market (no OI or no volume)");
+        // Liquidity floors for profit trades. Unknown OI counts as thin: we can't size against what we can't see.
+        const k = (x: number) => `$${Math.round(x / 1000)}k`;
+        const legOi = Math.min(hi.openInterestUsd ?? 0, lo.openInterestUsd ?? 0);
+        if (legOi < F.minLegOiUsd) flags.push(`thin OI (${k(legOi)})`);
+        const vols = [hi.volume24hUsd, lo.volume24hUsd].filter((x): x is number => x !== undefined);
+        if (vols.length && Math.min(...vols) < F.minVolume24hUsd) flags.push(`low volume (${k(Math.min(...vols))}/24h)`);
+        if (historyHours < F.minHistoryHours) flags.push(`no funding history (${historyHours.toFixed(0)}h/24h)`);
         if (hi.fundingIntervalHours !== lo.fundingIntervalHours) flags.push(`mixed intervals ${hi.fundingIntervalHours}h/${lo.fundingIntervalHours}h`);
         // Same ticker, very different price: almost always two different contracts (redenominated token, 1000x vs 1x,
         // different underlying). Funding on those isn't comparable and the "hedge" isn't one.
@@ -106,6 +121,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
           spreadHourly,
           realized24hHourly: r24,
           realized7dHourly: r7,
+          historyHours,
           rankHourly,
           grossApr: rankHourly * HOURS_PER_YEAR,
           feeCostFrac,
@@ -128,7 +144,11 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 
 function classify(o: FundingArbOpportunity): FundingArbOpportunity["mode"] {
   if (!o.fillable || o.flags.includes("market closed") || o.flags.some((f) => f.startsWith("dead market")) || o.flags.some((f) => f.startsWith("price gap")) || o.basisBps <= -15) return null;
-  if (o.netApr >= CONFIG.fundingArb.minNetApr) return "profit";
+  const F = CONFIG.fundingArb;
+  const carry = !o.flags.some((f) => f.startsWith("thin OI") || f.startsWith("low volume") || f.startsWith("no funding history") || f.startsWith("snapshot spike"))
+    && (o.realized7dHourly === undefined || o.realized7dHourly > 0) // must have paid over the week, not just today
+    && o.breakevenHours <= F.maxBreakevenHours;
+  if (carry && o.netApr >= F.minNetApr) return "profit";
   if (o.pointsEligible && o.netApr >= -CONFIG.points.maxCostApr) return "points";
   return null;
 }

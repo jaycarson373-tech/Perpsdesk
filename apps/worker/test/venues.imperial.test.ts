@@ -38,7 +38,9 @@ describe("Imperial adapter", () => {
     expect(s.volume24hUsd).toBeCloseTo(13863320.73, 1);
     expect(s.marketOpen).toBe(true);
     const ro = imperialSnapshot(MARKETS[1], "imperial", 1)!;
-    expect(ro.fundingHourly).toBe(0); // null = no rate in force
+    expect(ro.fundingHourly).toBe(0); // no Imperial rate and no reference rate
+    // No Imperial rate yet: it charges close to the reference venue's rate once OI builds, so that is the rate, not 0%.
+    expect(imperialSnapshot({ ...MARKETS[1], fundingRate1hPct: -0.0246 }, "imperial", 1)!.fundingHourly).toBeCloseTo(-0.000246, 9);
     expect(ro.marketOpen).toBe(false);
     expect(ro.openInterestUsd).toBeUndefined();
   });

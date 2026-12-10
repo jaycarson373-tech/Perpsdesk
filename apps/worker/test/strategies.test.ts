@@ -14,18 +14,41 @@ describe("funding arb", () => {
     expect(top.shortVenue).toBe("hyperliquid");
     expect(top.longVenue).toBe("lighter");
     expect(top.spreadHourly).toBeCloseTo(0.0004);
-    expect(top.grossApr).toBeCloseTo(0.0004 * 8760);
-    // HL taker 4.5bps + Lighter 0 -> 2*(0.00045) = 0.0009 round trip; breakeven 2.25h
-    expect(top.breakevenHours).toBeCloseTo(2.25);
+    // No funding history yet: ranked at 40% of the snapshot (spikes fade), and never a profit trade.
+    expect(top.rankHourly).toBeCloseTo(0.0004 * 0.4);
+    expect(top.grossApr).toBeCloseTo(0.0004 * 0.4 * 8760);
+    // HL taker 4.5bps + Lighter 0 -> 2*(0.00045) = 0.0009 round trip; breakeven 0.0009 / 0.00016 = 5.625h
+    expect(top.breakevenHours).toBeCloseTo(5.625);
     expect(top.netApr).toBeLessThan(top.grossApr);
+    expect(top.flags.some((f) => f.startsWith("no funding history"))).toBe(true);
+    expect(top.mode).not.toBe("profit");
   });
   it("never trades a dead leg (listed with OI 0 and volume 0)", () => {
     const dead = { ...m("imperial", "UMA", 0), openInterestUsd: 0, volume24hUsd: 0 };
     const [top] = scanFundingArb([dead, m("hyperliquid", "UMA", -0.002)], 72);
-    expect(top.flags).toContain("dead market (no OI, no volume)");
+    expect(top.flags).toContain("dead market (no OI or no volume)");
     expect(top.mode).toBeNull();
     const unknown = { ...m("txflow", "UMA", 0), openInterestUsd: undefined, volume24hUsd: undefined };
-    expect(scanFundingArb([unknown, m("hyperliquid", "UMA", -0.002)], 72)[0].flags).not.toContain("dead market (no OI, no volume)");
+    expect(scanFundingArb([unknown, m("hyperliquid", "UMA", -0.002)], 72)[0].flags).not.toContain("dead market (no OI or no volume)");
+  });
+  it("only calls it profit on liquid legs that have actually paid over 24h and 7d", () => {
+    const now = Date.now();
+    const hist = (hiRate: number) => {
+      const h = new FundingHistory();
+      for (let i = 24 * 7 - 1; i >= 0; i--) { h.record("hyperliquid", "SOL", hiRate, now - i * 3_600_000); h.record("lighter", "SOL", 0, now - i * 3_600_000); }
+      return h;
+    };
+    const liquid = (v: string, f: number) => ({ ...m(v, "SOL", f), volume24hUsd: 5e6, openInterestUsd: 5e6 });
+    const good = scanFundingArb([liquid("hyperliquid", 0.0003), liquid("lighter", 0)], { history: hist(0.0003), now });
+    expect(good[0].historyHours).toBeGreaterThan(23);
+    expect(good[0].mode).toBe("profit");
+    // Same pair, but one leg is a $20k market: the APR is a mirage, we can't get in or out.
+    const thin = scanFundingArb([{ ...liquid("hyperliquid", 0.0003), openInterestUsd: 20_000 }, liquid("lighter", 0)], { history: hist(0.0003), now });
+    expect(thin[0].flags.some((f) => f.startsWith("thin OI"))).toBe(true);
+    expect(thin[0].mode).not.toBe("profit");
+    // Spread is positive now but the pair lost money over the week: a spike, not carry.
+    const flipped = scanFundingArb([liquid("hyperliquid", 0.0003), liquid("lighter", 0)], { history: hist(-0.0002), now });
+    expect(flipped[0].mode).not.toBe("profit");
   });
   it("ignores symbols on a single venue", () => {
     expect(scanFundingArb([m("hyperliquid", "BTC", 0.001)])).toHaveLength(0);

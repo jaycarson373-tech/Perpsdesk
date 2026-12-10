@@ -20,6 +20,9 @@ export interface VenueConfig {
 
 export const VENUES: Record<VenueId, VenueConfig> = {
   hyperliquid: { id: "hyperliquid", enabled: true, takerFee: 0.00045, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_HYPERLIQUID, 10) },
+  // trade.xyz = HIP-3 dex "xyz" on Hyperliquid (stocks, commodities, FX). 2x core fees, cut 90% in growth mode: 0.009% taker
+  // / 0.003% maker. Verified 2026-12-10 via meta(dex:"xyz") growthMode + perpdexlist; adapter lists growth-mode markets only.
+  tradexyz: { id: "tradexyz", enabled: true, takerFee: 0.00009, makerFee: 0.00003, maxAccountsConfirmed: num(process.env.MAX_ACCTS_TRADEXYZ, 10) },
   pacifica: { id: "pacifica", enabled: true, takerFee: 0.0004, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PACIFICA, 10) },
   // Lighter fees verified live: taker_fee/maker_fee "0.0000" in /orderBookDetails. Pacifica verified: 0.0004 / 0.00015.
   lighter: { id: "lighter", enabled: true, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_LIGHTER, 10) },
@@ -91,7 +94,15 @@ export const CONFIG = {
     compound: (process.env.FA_COMPOUND === "off" ? "off" : "on") as "on" | "off",
     allocPct: num(process.env.FA_ALLOC_PCT, 0.9),
     maxOiSharePct: num(process.env.FA_MAX_OI_SHARE, 0.02),
-    minVolume24hUsd: num(process.env.FA_MIN_VOL_24H, 25_000),
+    minVolume24hUsd: num(process.env.FA_MIN_VOL_24H, 100_000),
+    /** Each leg needs this much open interest for a profit trade: thin markets spike and can't be exited. */
+    minLegOiUsd: num(process.env.FA_MIN_LEG_OI, 250_000),
+    /** Profit trades need our own funding history on both legs for at least this many of the last 24h. */
+    minHistoryHours: num(process.env.FA_MIN_HISTORY_H, 12),
+    /** Without that history, rank on this share of the snapshot (spikes fade). */
+    noHistoryHaircut: num(process.env.FA_NO_HISTORY_HAIRCUT, 0.4),
+    /** Fees + spread must be earned back within this many hours. */
+    maxBreakevenHours: num(process.env.FA_MAX_BREAKEVEN_H, 24),
     exitAfterHours: num(process.env.FA_EXIT_AFTER_HOURS, 2),
   },
 

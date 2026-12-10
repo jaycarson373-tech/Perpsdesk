@@ -15,7 +15,7 @@ const FEES: Record<string, [number, number]> = {
 
 const DEFAULTS: DeskSettings = {
   risk: { maxNotionalPerAccountUsd: 500, maxLeverage: 5, dailyLossLimitUsd: 100, weeklyFeeBudgetUsd: 100 },
-  fundingArb: { minNetApr: 0.15, holdHours: 72, legNotionalUsd: 150, maxPriceGapPct: 0.02, maxPairs: 10, compound: "on", allocPct: 0.9, maxOiSharePct: 0.02, minVolume24hUsd: 25000, exitAfterHours: 2 },
+  fundingArb: { minNetApr: 0.15, holdHours: 72, legNotionalUsd: 150, maxPriceGapPct: 0.02, maxPairs: 10, compound: "on", allocPct: 0.9, maxOiSharePct: 0.02, minVolume24hUsd: 100000, minLegOiUsd: 250000, minHistoryHours: 12, noHistoryHaircut: 0.4, maxBreakevenHours: 24, exitAfterHours: 2 },
   spreadArb: { minNetBps: 3, closeAtBps: 1, maxHoldMinutes: 60 },
   marketMaking: { halfSpreadBps: 4, inventorySkewBps: 6, fsvoBiasBps: 3 },
   points: { farmVenues: ["pacifica", "lighter"], maxCostApr: 0.1, maxCostBps: 3, rotateHours: 0 },
@@ -43,6 +43,10 @@ export const DEMO_FIELDS: FieldDesc[] = [
   { section: "Funding arb", path: "fundingArb.allocPct", label: "Allocation per leg", kind: "number", scale: 100, unit: "%", step: 5, help: "Share of the smaller account's equity used per leg (times leverage). Leave headroom for margin moves." },
   { section: "Funding arb", path: "fundingArb.maxOiSharePct", label: "Max share of open interest", kind: "number", scale: 100, unit: "%", step: 0.5, help: "Never hold more than this share of a market's OI on either venue: thin markets can't be exited cleanly." },
   { section: "Funding arb", path: "fundingArb.minVolume24hUsd", label: "Min 24h volume", kind: "number", unit: "$", min: 0, step: 5000 },
+  { section: "Funding arb", path: "fundingArb.minLegOiUsd", label: "Min open interest per leg", kind: "number", unit: "$", min: 0, step: 50000, help: "Profit trades only. The big APRs on scanner sites are almost all on thin markets that spike and can't be exited." },
+  { section: "Funding arb", path: "fundingArb.minHistoryHours", label: "Funding history needed", kind: "number", unit: "h", min: 0, max: 24, step: 1, help: "Profit trades need this many of the last 24h observed on both legs, so we rank on what actually paid, not one hour's spike." },
+  { section: "Funding arb", path: "fundingArb.noHistoryHaircut", label: "Rank without history at", kind: "number", scale: 100, unit: "% of snapshot", step: 5 },
+  { section: "Funding arb", path: "fundingArb.maxBreakevenHours", label: "Max breakeven", kind: "number", unit: "h", min: 1, step: 1, help: "Fees and spread must be paid back by funding within this long. Most spikes fade inside a day." },
   { section: "Funding arb", path: "fundingArb.exitAfterHours", label: "Exit after spread negative for", kind: "number", unit: "h", min: 0, step: 0.5, help: "Funding is noisy hour to hour. Only close once the spread has been against us this long and the pair no longer qualifies." },
   { section: "Spread arb", path: "spreadArb.minNetBps", label: "Min net spread to open", kind: "number", unit: "bps", step: 0.5 },
   { section: "Spread arb", path: "spreadArb.closeAtBps", label: "Close when spread is at or below", kind: "number", unit: "bps", step: 0.5 },
