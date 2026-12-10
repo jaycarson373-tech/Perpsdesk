@@ -14,12 +14,26 @@
     "enabled": true
   },
   {
+    "id": "w01-tradexyz",
+    "wallet": "w01",
+    "venue": "tradexyz",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
     "id": "w01-pacifica",
     "wallet": "w01",
     "venue": "pacifica",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "5m",
       "orderStyle": "market",
       "leverage": 3,
       "sizeUsd": 50
@@ -33,20 +47,6 @@
     "venue": "lighter",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "market",
-      "leverage": 3,
-      "sizeUsd": 50
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w01-real",
-    "wallet": "w01",
-    "venue": "real",
-    "strategy": "fsvo",
-    "variant": {
       "timeframe": "30m",
       "orderStyle": "market",
       "leverage": 3,
@@ -56,9 +56,9 @@
     "enabled": true
   },
   {
-    "id": "w01-imperial",
+    "id": "w01-extended",
     "wallet": "w01",
-    "venue": "imperial",
+    "venue": "extended",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
@@ -69,9 +69,9 @@
     "enabled": true
   },
   {
-    "id": "w01-risex",
+    "id": "w01-paradex",
     "wallet": "w01",
-    "venue": "risex",
+    "venue": "paradex",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
@@ -82,9 +82,9 @@
     "enabled": true
   },
   {
-    "id": "w01-txflow",
+    "id": "w01-backpack",
     "wallet": "w01",
-    "venue": "txflow",
+    "venue": "backpack",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
@@ -95,9 +95,9 @@
     "enabled": true
   },
   {
-    "id": "w01-phoenix",
+    "id": "w01-real",
     "wallet": "w01",
-    "venue": "phoenix",
+    "venue": "real",
     "strategy": "spread_arb",
     "variant": {
       "orderStyle": "market",
@@ -108,14 +108,70 @@
     "enabled": true
   },
   {
-    "id": "w01-arcus",
+    "id": "w01-imperial",
     "wallet": "w01",
-    "venue": "arcus",
+    "venue": "imperial",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-risex",
+    "wallet": "w01",
+    "venue": "risex",
     "strategy": "market_making",
     "variant": {
       "orderStyle": "limit",
-      "leverage": 2,
-      "sizeUsd": 70
+      "leverage": 3,
+      "sizeUsd": 80,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-txflow",
+    "wallet": "w01",
+    "venue": "txflow",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "30m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-phoenix",
+    "wallet": "w01",
+    "venue": "phoenix",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "45m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-arcus",
+    "wallet": "w01",
+    "venue": "arcus",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1h",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -126,7 +182,21 @@
     "venue": "hyperliquid",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
+      "timeframe": "1h",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-tradexyz",
+    "wallet": "w02",
+    "venue": "tradexyz",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "2h",
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50
@@ -140,7 +210,7 @@
     "venue": "pacifica",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1h",
+      "timeframe": "4h",
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50
@@ -152,12 +222,50 @@
     "id": "w02-lighter",
     "wallet": "w02",
     "venue": "lighter",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "2h",
-      "orderStyle": "limit",
-      "leverage": 4,
+      "orderStyle": "market",
+      "leverage": 2,
       "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-extended",
+    "wallet": "w02",
+    "venue": "extended",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-paradex",
+    "wallet": "w02",
+    "venue": "paradex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-backpack",
+    "wallet": "w02",
+    "venue": "backpack",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 80
     },
     "capitalUsd": 150,
     "enabled": true
@@ -166,11 +274,12 @@
     "id": "w02-real",
     "wallet": "w02",
     "venue": "real",
-    "strategy": "funding_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 2,
-      "sizeUsd": 60
+      "sizeUsd": 40,
+      "halfSpreadBps": 12
     },
     "capitalUsd": 150,
     "enabled": true
@@ -179,11 +288,11 @@
     "id": "w02-imperial",
     "wallet": "w02",
     "venue": "imperial",
-    "strategy": "funding_arb",
+    "strategy": "spread_arb",
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 70
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -192,11 +301,12 @@
     "id": "w02-risex",
     "wallet": "w02",
     "venue": "risex",
-    "strategy": "funding_arb",
+    "strategy": "fsvo",
     "variant": {
-      "orderStyle": "market",
+      "timeframe": "3h",
+      "orderStyle": "limit",
       "leverage": 4,
-      "sizeUsd": 80
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -205,11 +315,12 @@
     "id": "w02-txflow",
     "wallet": "w02",
     "venue": "txflow",
-    "strategy": "spread_arb",
+    "strategy": "fsvo",
     "variant": {
-      "orderStyle": "market",
-      "leverage": 5,
-      "sizeUsd": 40
+      "timeframe": "confluence",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -218,10 +329,11 @@
     "id": "w02-phoenix",
     "wallet": "w02",
     "venue": "phoenix",
-    "strategy": "market_making",
+    "strategy": "fsvo",
     "variant": {
+      "timeframe": "1m",
       "orderStyle": "limit",
-      "leverage": 2,
+      "leverage": 4,
       "sizeUsd": 50
     },
     "capitalUsd": 150,
@@ -231,11 +343,12 @@
     "id": "w02-arcus",
     "wallet": "w02",
     "venue": "arcus",
-    "strategy": "market_making",
+    "strategy": "fsvo",
     "variant": {
+      "timeframe": "5m",
       "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 60
+      "leverage": 4,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -246,7 +359,21 @@
     "venue": "hyperliquid",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "4h",
+      "timeframe": "3m",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-tradexyz",
+    "wallet": "w03",
+    "venue": "tradexyz",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "5m",
       "orderStyle": "market",
       "leverage": 2,
       "sizeUsd": 50
@@ -258,12 +385,11 @@
     "id": "w03-pacifica",
     "wallet": "w03",
     "venue": "pacifica",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "confluence",
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 50
+      "sizeUsd": 70
     },
     "capitalUsd": 150,
     "enabled": true
@@ -275,8 +401,48 @@
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
-      "leverage": 2,
+      "leverage": 3,
+      "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-extended",
+    "wallet": "w03",
+    "venue": "extended",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
       "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-paradex",
+    "wallet": "w03",
+    "venue": "paradex",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-backpack",
+    "wallet": "w03",
+    "venue": "backpack",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 60,
+      "halfSpreadBps": 5
     },
     "capitalUsd": 150,
     "enabled": true
@@ -285,11 +451,12 @@
     "id": "w03-real",
     "wallet": "w03",
     "venue": "real",
-    "strategy": "funding_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 3,
-      "sizeUsd": 50
+      "sizeUsd": 70,
+      "halfSpreadBps": 25
     },
     "capitalUsd": 150,
     "enabled": true
@@ -298,11 +465,12 @@
     "id": "w03-imperial",
     "wallet": "w03",
     "venue": "imperial",
-    "strategy": "funding_arb",
+    "strategy": "fsvo",
     "variant": {
+      "timeframe": "5m",
       "orderStyle": "market",
-      "leverage": 4,
-      "sizeUsd": 60
+      "leverage": 2,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -311,11 +479,12 @@
     "id": "w03-risex",
     "wallet": "w03",
     "venue": "risex",
-    "strategy": "spread_arb",
+    "strategy": "fsvo",
     "variant": {
+      "timeframe": "30m",
       "orderStyle": "market",
-      "leverage": 5,
-      "sizeUsd": 70
+      "leverage": 2,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -324,11 +493,12 @@
     "id": "w03-txflow",
     "wallet": "w03",
     "venue": "txflow",
-    "strategy": "market_making",
+    "strategy": "fsvo",
     "variant": {
-      "orderStyle": "limit",
+      "timeframe": "45m",
+      "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 80
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -337,11 +507,12 @@
     "id": "w03-phoenix",
     "wallet": "w03",
     "venue": "phoenix",
-    "strategy": "market_making",
+    "strategy": "fsvo",
     "variant": {
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 40
+      "timeframe": "1h",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -350,12 +521,11 @@
     "id": "w03-arcus",
     "wallet": "w03",
     "venue": "arcus",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "confluence",
       "orderStyle": "market",
-      "leverage": 2,
-      "sizeUsd": 50
+      "leverage": 4,
+      "sizeUsd": 70
     },
     "capitalUsd": 150,
     "enabled": true
@@ -366,10 +536,23 @@
     "venue": "hyperliquid",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
+      "timeframe": "2h",
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-tradexyz",
+    "wallet": "w04",
+    "venue": "tradexyz",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 40
     },
     "capitalUsd": 150,
     "enabled": true
@@ -381,8 +564,8 @@
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
-      "leverage": 2,
-      "sizeUsd": 70
+      "leverage": 3,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -394,8 +577,49 @@
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-extended",
+    "wallet": "w04",
+    "venue": "extended",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-paradex",
+    "wallet": "w04",
+    "venue": "paradex",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 80,
+      "halfSpreadBps": 25
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-backpack",
+    "wallet": "w04",
+    "venue": "backpack",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
       "leverage": 3,
-      "sizeUsd": 80
+      "sizeUsd": 40,
+      "halfSpreadBps": 12
     },
     "capitalUsd": 150,
     "enabled": true
@@ -404,6 +628,62 @@
     "id": "w04-real",
     "wallet": "w04",
     "venue": "real",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-imperial",
+    "wallet": "w04",
+    "venue": "imperial",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-risex",
+    "wallet": "w04",
+    "venue": "risex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "confluence",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-txflow",
+    "wallet": "w04",
+    "venue": "txflow",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1m",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-phoenix",
+    "wallet": "w04",
+    "venue": "phoenix",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
@@ -414,67 +694,13 @@
     "enabled": true
   },
   {
-    "id": "w04-imperial",
-    "wallet": "w04",
-    "venue": "imperial",
-    "strategy": "spread_arb",
-    "variant": {
-      "orderStyle": "market",
-      "leverage": 5,
-      "sizeUsd": 50
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w04-risex",
-    "wallet": "w04",
-    "venue": "risex",
-    "strategy": "market_making",
-    "variant": {
-      "orderStyle": "limit",
-      "leverage": 2,
-      "sizeUsd": 60
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w04-txflow",
-    "wallet": "w04",
-    "venue": "txflow",
-    "strategy": "market_making",
-    "variant": {
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 70
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w04-phoenix",
-    "wallet": "w04",
-    "venue": "phoenix",
-    "strategy": "fsvo",
-    "variant": {
-      "timeframe": "5m",
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 50
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
     "id": "w04-arcus",
     "wallet": "w04",
     "venue": "arcus",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "30m",
-      "orderStyle": "limit",
-      "leverage": 3,
+      "orderStyle": "market",
+      "leverage": 5,
       "sizeUsd": 50
     },
     "capitalUsd": 150,
@@ -488,7 +714,20 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 50
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-tradexyz",
+    "wallet": "w05",
+    "venue": "tradexyz",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 70
     },
     "capitalUsd": 150,
     "enabled": true
@@ -500,8 +739,8 @@
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
-      "leverage": 3,
-      "sizeUsd": 60
+      "leverage": 4,
+      "sizeUsd": 80
     },
     "capitalUsd": 150,
     "enabled": true
@@ -510,11 +749,53 @@
     "id": "w05-lighter",
     "wallet": "w05",
     "venue": "lighter",
-    "strategy": "funding_arb",
+    "strategy": "spread_arb",
     "variant": {
       "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-extended",
+    "wallet": "w05",
+    "venue": "extended",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 50,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-paradex",
+    "wallet": "w05",
+    "venue": "paradex",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 60,
+      "halfSpreadBps": 5
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-backpack",
+    "wallet": "w05",
+    "venue": "backpack",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3m",
+      "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 70
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -523,11 +804,12 @@
     "id": "w05-real",
     "wallet": "w05",
     "venue": "real",
-    "strategy": "spread_arb",
+    "strategy": "fsvo",
     "variant": {
+      "timeframe": "5m",
       "orderStyle": "market",
-      "leverage": 5,
-      "sizeUsd": 80
+      "leverage": 4,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -536,11 +818,12 @@
     "id": "w05-imperial",
     "wallet": "w05",
     "venue": "imperial",
-    "strategy": "spread_arb",
+    "strategy": "fsvo",
     "variant": {
+      "timeframe": "30m",
       "orderStyle": "market",
-      "leverage": 2,
-      "sizeUsd": 40
+      "leverage": 4,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -549,19 +832,6 @@
     "id": "w05-risex",
     "wallet": "w05",
     "venue": "risex",
-    "strategy": "market_making",
-    "variant": {
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 50
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w05-txflow",
-    "wallet": "w05",
-    "venue": "txflow",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "45m",
@@ -573,15 +843,27 @@
     "enabled": true
   },
   {
+    "id": "w05-txflow",
+    "wallet": "w05",
+    "venue": "txflow",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
     "id": "w05-phoenix",
     "wallet": "w05",
     "venue": "phoenix",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "2h",
       "orderStyle": "market",
-      "leverage": 4,
-      "sizeUsd": 50
+      "leverage": 5,
+      "sizeUsd": 70
     },
     "capitalUsd": 150,
     "enabled": true
@@ -590,12 +872,11 @@
     "id": "w05-arcus",
     "wallet": "w05",
     "venue": "arcus",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "3h",
       "orderStyle": "market",
-      "leverage": 4,
-      "sizeUsd": 50
+      "leverage": 2,
+      "sizeUsd": 80
     },
     "capitalUsd": 150,
     "enabled": true
@@ -614,9 +895,9 @@
     "enabled": true
   },
   {
-    "id": "w06-pacifica",
+    "id": "w06-tradexyz",
     "wallet": "w06",
-    "venue": "pacifica",
+    "venue": "tradexyz",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
@@ -627,9 +908,9 @@
     "enabled": true
   },
   {
-    "id": "w06-lighter",
+    "id": "w06-pacifica",
     "wallet": "w06",
-    "venue": "lighter",
+    "venue": "pacifica",
     "strategy": "spread_arb",
     "variant": {
       "orderStyle": "market",
@@ -640,38 +921,40 @@
     "enabled": true
   },
   {
-    "id": "w06-real",
+    "id": "w06-lighter",
     "wallet": "w06",
-    "venue": "real",
+    "venue": "lighter",
     "strategy": "market_making",
     "variant": {
       "orderStyle": "limit",
       "leverage": 2,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "halfSpreadBps": 5
     },
     "capitalUsd": 150,
     "enabled": true
   },
   {
-    "id": "w06-imperial",
+    "id": "w06-extended",
     "wallet": "w06",
-    "venue": "imperial",
-    "strategy": "spread_arb",
+    "venue": "extended",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 3,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "halfSpreadBps": 25
     },
     "capitalUsd": 150,
     "enabled": true
   },
   {
-    "id": "w06-risex",
+    "id": "w06-paradex",
     "wallet": "w06",
-    "venue": "risex",
+    "venue": "paradex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "4h",
+      "timeframe": "1h",
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50
@@ -680,9 +963,37 @@
     "enabled": true
   },
   {
-    "id": "w06-txflow",
+    "id": "w06-backpack",
     "wallet": "w06",
-    "venue": "txflow",
+    "venue": "backpack",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-real",
+    "wallet": "w06",
+    "venue": "real",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3h",
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-imperial",
+    "wallet": "w06",
+    "venue": "imperial",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "confluence",
@@ -694,13 +1005,38 @@
     "enabled": true
   },
   {
+    "id": "w06-risex",
+    "wallet": "w06",
+    "venue": "risex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-txflow",
+    "wallet": "w06",
+    "venue": "txflow",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
     "id": "w06-phoenix",
     "wallet": "w06",
     "venue": "phoenix",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "1m",
-      "orderStyle": "limit",
+      "orderStyle": "market",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -711,12 +1047,11 @@
     "id": "w06-arcus",
     "wallet": "w06",
     "venue": "arcus",
-    "strategy": "fsvo",
+    "strategy": "spread_arb",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "limit",
-      "leverage": 2,
-      "sizeUsd": 50
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 60
     },
     "capitalUsd": 150,
     "enabled": true
@@ -729,6 +1064,19 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-tradexyz",
+    "wallet": "w07",
+    "venue": "tradexyz",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
       "sizeUsd": 80
     },
     "capitalUsd": 150,
@@ -738,11 +1086,12 @@
     "id": "w07-pacifica",
     "wallet": "w07",
     "venue": "pacifica",
-    "strategy": "spread_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
-      "leverage": 5,
-      "sizeUsd": 40
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 40,
+      "halfSpreadBps": 25
     },
     "capitalUsd": 150,
     "enabled": true
@@ -754,29 +1103,31 @@
     "strategy": "market_making",
     "variant": {
       "orderStyle": "limit",
-      "leverage": 2,
+      "leverage": 3,
+      "sizeUsd": 50,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-extended",
+    "wallet": "w07",
+    "venue": "extended",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "confluence",
+      "orderStyle": "market",
+      "leverage": 3,
       "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
   },
   {
-    "id": "w07-real",
+    "id": "w07-paradex",
     "wallet": "w07",
-    "venue": "real",
-    "strategy": "market_making",
-    "variant": {
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 60
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w07-imperial",
-    "wallet": "w07",
-    "venue": "imperial",
+    "venue": "paradex",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "3m",
@@ -788,9 +1139,9 @@
     "enabled": true
   },
   {
-    "id": "w07-risex",
+    "id": "w07-backpack",
     "wallet": "w07",
-    "venue": "risex",
+    "venue": "backpack",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "5m",
@@ -802,9 +1153,9 @@
     "enabled": true
   },
   {
-    "id": "w07-txflow",
+    "id": "w07-real",
     "wallet": "w07",
-    "venue": "txflow",
+    "venue": "real",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "30m",
@@ -816,15 +1167,53 @@
     "enabled": true
   },
   {
+    "id": "w07-imperial",
+    "wallet": "w07",
+    "venue": "imperial",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-risex",
+    "wallet": "w07",
+    "venue": "risex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-txflow",
+    "wallet": "w07",
+    "venue": "txflow",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
     "id": "w07-phoenix",
     "wallet": "w07",
     "venue": "phoenix",
-    "strategy": "fsvo",
+    "strategy": "spread_arb",
     "variant": {
-      "timeframe": "45m",
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 50
+      "sizeUsd": 80
     },
     "capitalUsd": 150,
     "enabled": true
@@ -833,11 +1222,12 @@
     "id": "w07-arcus",
     "wallet": "w07",
     "venue": "arcus",
-    "strategy": "funding_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 4,
-      "sizeUsd": 60
+      "sizeUsd": 40,
+      "halfSpreadBps": 5
     },
     "capitalUsd": 150,
     "enabled": true
@@ -850,7 +1240,21 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 70
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-tradexyz",
+    "wallet": "w08",
+    "venue": "tradexyz",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 60,
+      "halfSpreadBps": 12
     },
     "capitalUsd": 150,
     "enabled": true
@@ -862,8 +1266,9 @@
     "strategy": "market_making",
     "variant": {
       "orderStyle": "limit",
-      "leverage": 2,
-      "sizeUsd": 80
+      "leverage": 3,
+      "sizeUsd": 70,
+      "halfSpreadBps": 5
     },
     "capitalUsd": 150,
     "enabled": true
@@ -872,19 +1277,6 @@
     "id": "w08-lighter",
     "wallet": "w08",
     "venue": "lighter",
-    "strategy": "market_making",
-    "variant": {
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 40
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w08-real",
-    "wallet": "w08",
-    "venue": "real",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "30m",
@@ -896,12 +1288,12 @@
     "enabled": true
   },
   {
-    "id": "w08-imperial",
+    "id": "w08-extended",
     "wallet": "w08",
-    "venue": "imperial",
+    "venue": "extended",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "45m",
+      "timeframe": "1h",
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50
@@ -910,9 +1302,9 @@
     "enabled": true
   },
   {
-    "id": "w08-risex",
+    "id": "w08-paradex",
     "wallet": "w08",
-    "venue": "risex",
+    "venue": "paradex",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "2h",
@@ -924,9 +1316,9 @@
     "enabled": true
   },
   {
-    "id": "w08-txflow",
+    "id": "w08-backpack",
     "wallet": "w08",
-    "venue": "txflow",
+    "venue": "backpack",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "3h",
@@ -938,14 +1330,67 @@
     "enabled": true
   },
   {
-    "id": "w08-phoenix",
+    "id": "w08-real",
     "wallet": "w08",
-    "venue": "phoenix",
+    "venue": "real",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-imperial",
+    "wallet": "w08",
+    "venue": "imperial",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-risex",
+    "wallet": "w08",
+    "venue": "risex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
       "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-txflow",
+    "wallet": "w08",
+    "venue": "txflow",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-phoenix",
+    "wallet": "w08",
+    "venue": "phoenix",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 60,
+      "halfSpreadBps": 25
     },
     "capitalUsd": 150,
     "enabled": true
@@ -954,11 +1399,12 @@
     "id": "w08-arcus",
     "wallet": "w08",
     "venue": "arcus",
-    "strategy": "funding_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 5,
-      "sizeUsd": 50
+      "sizeUsd": 70,
+      "halfSpreadBps": 12
     },
     "capitalUsd": 150,
     "enabled": true
@@ -971,7 +1417,22 @@
     "variant": {
       "orderStyle": "limit",
       "leverage": 2,
-      "sizeUsd": 60
+      "sizeUsd": 80,
+      "halfSpreadBps": 5
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-tradexyz",
+    "wallet": "w09",
+    "venue": "tradexyz",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 40,
+      "halfSpreadBps": 25
     },
     "capitalUsd": 150,
     "enabled": true
@@ -980,33 +1441,6 @@
     "id": "w09-pacifica",
     "wallet": "w09",
     "venue": "pacifica",
-    "strategy": "market_making",
-    "variant": {
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 70
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w09-lighter",
-    "wallet": "w09",
-    "venue": "lighter",
-    "strategy": "fsvo",
-    "variant": {
-      "timeframe": "2h",
-      "orderStyle": "market",
-      "leverage": 2,
-      "sizeUsd": 50
-    },
-    "capitalUsd": 150,
-    "enabled": true
-  },
-  {
-    "id": "w09-real",
-    "wallet": "w09",
-    "venue": "real",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "4h",
@@ -1018,9 +1452,9 @@
     "enabled": true
   },
   {
-    "id": "w09-imperial",
+    "id": "w09-lighter",
     "wallet": "w09",
-    "venue": "imperial",
+    "venue": "lighter",
     "strategy": "fsvo",
     "variant": {
       "timeframe": "confluence",
@@ -1032,12 +1466,12 @@
     "enabled": true
   },
   {
-    "id": "w09-risex",
+    "id": "w09-extended",
     "wallet": "w09",
-    "venue": "risex",
+    "venue": "extended",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
+      "timeframe": "3m",
       "orderStyle": "market",
       "leverage": 2,
       "sizeUsd": 50
@@ -1046,14 +1480,81 @@
     "enabled": true
   },
   {
-    "id": "w09-txflow",
+    "id": "w09-paradex",
     "wallet": "w09",
-    "venue": "txflow",
+    "venue": "paradex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "5m",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-backpack",
+    "wallet": "w09",
+    "venue": "backpack",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-real",
+    "wallet": "w09",
+    "venue": "real",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-imperial",
+    "wallet": "w09",
+    "venue": "imperial",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-risex",
+    "wallet": "w09",
+    "venue": "risex",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
       "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-txflow",
+    "wallet": "w09",
+    "venue": "txflow",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 80,
+      "halfSpreadBps": 12
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1062,11 +1563,12 @@
     "id": "w09-phoenix",
     "wallet": "w09",
     "venue": "phoenix",
-    "strategy": "funding_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 5,
-      "sizeUsd": 80
+      "sizeUsd": 40,
+      "halfSpreadBps": 5
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1075,11 +1577,12 @@
     "id": "w09-arcus",
     "wallet": "w09",
     "venue": "arcus",
-    "strategy": "funding_arb",
+    "strategy": "fsvo",
     "variant": {
+      "timeframe": "5m",
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 40
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1090,6 +1593,21 @@
     "venue": "hyperliquid",
     "strategy": "market_making",
     "variant": {
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 60,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-tradexyz",
+    "wallet": "w10",
+    "venue": "tradexyz",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "15m",
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
@@ -1103,7 +1621,7 @@
     "venue": "pacifica",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "confluence",
+      "timeframe": "30m",
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
@@ -1117,10 +1635,50 @@
     "venue": "lighter",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "1h",
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-extended",
+    "wallet": "w10",
+    "venue": "extended",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-paradex",
+    "wallet": "w10",
+    "venue": "paradex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-backpack",
+    "wallet": "w10",
+    "venue": "backpack",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 70
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1129,12 +1687,11 @@
     "id": "w10-real",
     "wallet": "w10",
     "venue": "real",
-    "strategy": "fsvo",
+    "strategy": "funding_arb",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "limit",
-      "leverage": 3,
-      "sizeUsd": 50
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 80
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1143,12 +1700,11 @@
     "id": "w10-imperial",
     "wallet": "w10",
     "venue": "imperial",
-    "strategy": "fsvo",
+    "strategy": "spread_arb",
     "variant": {
-      "timeframe": "30m",
-      "orderStyle": "limit",
+      "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 50
+      "sizeUsd": 40
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1157,11 +1713,12 @@
     "id": "w10-risex",
     "wallet": "w10",
     "venue": "risex",
-    "strategy": "funding_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 4,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "halfSpreadBps": 5
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1170,11 +1727,12 @@
     "id": "w10-txflow",
     "wallet": "w10",
     "venue": "txflow",
-    "strategy": "funding_arb",
+    "strategy": "market_making",
     "variant": {
-      "orderStyle": "market",
+      "orderStyle": "limit",
       "leverage": 5,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "halfSpreadBps": 25
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1183,6 +1741,146 @@
     "id": "w10-phoenix",
     "wallet": "w10",
     "venue": "phoenix",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-arcus",
+    "wallet": "w10",
+    "venue": "arcus",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-aster",
+    "wallet": "w01",
+    "venue": "aster",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-edgex",
+    "wallet": "w01",
+    "venue": "edgex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-grvt",
+    "wallet": "w01",
+    "venue": "grvt",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "5m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-aster",
+    "wallet": "w02",
+    "venue": "aster",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-edgex",
+    "wallet": "w02",
+    "venue": "edgex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-grvt",
+    "wallet": "w02",
+    "venue": "grvt",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "45m",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-aster",
+    "wallet": "w03",
+    "venue": "aster",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "30m",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-edgex",
+    "wallet": "w03",
+    "venue": "edgex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "45m",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-grvt",
+    "wallet": "w03",
+    "venue": "grvt",
     "strategy": "funding_arb",
     "variant": {
       "orderStyle": "market",
@@ -1193,14 +1891,828 @@
     "enabled": true
   },
   {
-    "id": "w10-arcus",
-    "wallet": "w10",
-    "venue": "arcus",
+    "id": "w04-aster",
+    "wallet": "w04",
+    "venue": "aster",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-edgex",
+    "wallet": "w04",
+    "venue": "edgex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-grvt",
+    "wallet": "w04",
+    "venue": "grvt",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-aster",
+    "wallet": "w05",
+    "venue": "aster",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-edgex",
+    "wallet": "w05",
+    "venue": "edgex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-grvt",
+    "wallet": "w05",
+    "venue": "grvt",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-aster",
+    "wallet": "w06",
+    "venue": "aster",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-edgex",
+    "wallet": "w06",
+    "venue": "edgex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-grvt",
+    "wallet": "w06",
+    "venue": "grvt",
     "strategy": "spread_arb",
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-aster",
+    "wallet": "w07",
+    "venue": "aster",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-edgex",
+    "wallet": "w07",
+    "venue": "edgex",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
       "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-grvt",
+    "wallet": "w07",
+    "venue": "grvt",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 40,
+      "halfSpreadBps": 25
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-aster",
+    "wallet": "w08",
+    "venue": "aster",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-edgex",
+    "wallet": "w08",
+    "venue": "edgex",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 60,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-grvt",
+    "wallet": "w08",
+    "venue": "grvt",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 5,
+      "sizeUsd": 70,
+      "halfSpreadBps": 5
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-aster",
+    "wallet": "w09",
+    "venue": "aster",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 80,
+      "halfSpreadBps": 5
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-edgex",
+    "wallet": "w09",
+    "venue": "edgex",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 40,
+      "halfSpreadBps": 25
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-grvt",
+    "wallet": "w09",
+    "venue": "grvt",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "confluence",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-aster",
+    "wallet": "w10",
+    "venue": "aster",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 5,
+      "sizeUsd": 60,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-edgex",
+    "wallet": "w10",
+    "venue": "edgex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1m",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-grvt",
+    "wallet": "w10",
+    "venue": "grvt",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3m",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-lighterrh",
+    "wallet": "w01",
+    "venue": "lighterrh",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-ondo",
+    "wallet": "w01",
+    "venue": "ondo",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-nado",
+    "wallet": "w01",
+    "venue": "nado",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "5m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w01-popdex",
+    "wallet": "w01",
+    "venue": "popdex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "30m",
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-lighterrh",
+    "wallet": "w02",
+    "venue": "lighterrh",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-ondo",
+    "wallet": "w02",
+    "venue": "ondo",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "30m",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-nado",
+    "wallet": "w02",
+    "venue": "nado",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "45m",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w02-popdex",
+    "wallet": "w02",
+    "venue": "popdex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-lighterrh",
+    "wallet": "w03",
+    "venue": "lighterrh",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "45m",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-ondo",
+    "wallet": "w03",
+    "venue": "ondo",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1h",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-nado",
+    "wallet": "w03",
+    "venue": "nado",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w03-popdex",
+    "wallet": "w03",
+    "venue": "popdex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-lighterrh",
+    "wallet": "w04",
+    "venue": "lighterrh",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-ondo",
+    "wallet": "w04",
+    "venue": "ondo",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-nado",
+    "wallet": "w04",
+    "venue": "nado",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w04-popdex",
+    "wallet": "w04",
+    "venue": "popdex",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-lighterrh",
+    "wallet": "w05",
+    "venue": "lighterrh",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-ondo",
+    "wallet": "w05",
+    "venue": "ondo",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-nado",
+    "wallet": "w05",
+    "venue": "nado",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w05-popdex",
+    "wallet": "w05",
+    "venue": "popdex",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 5,
+      "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-lighterrh",
+    "wallet": "w06",
+    "venue": "lighterrh",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-ondo",
+    "wallet": "w06",
+    "venue": "ondo",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-nado",
+    "wallet": "w06",
+    "venue": "nado",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 4,
+      "sizeUsd": 60
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w06-popdex",
+    "wallet": "w06",
+    "venue": "popdex",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 5,
+      "sizeUsd": 70,
+      "halfSpreadBps": 5
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-lighterrh",
+    "wallet": "w07",
+    "venue": "lighterrh",
+    "strategy": "funding_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 80
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-ondo",
+    "wallet": "w07",
+    "venue": "ondo",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 3,
+      "sizeUsd": 40
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-nado",
+    "wallet": "w07",
+    "venue": "nado",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50,
+      "halfSpreadBps": 25
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w07-popdex",
+    "wallet": "w07",
+    "venue": "popdex",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 5,
+      "sizeUsd": 60,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-lighterrh",
+    "wallet": "w08",
+    "venue": "lighterrh",
+    "strategy": "spread_arb",
+    "variant": {
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 70
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-ondo",
+    "wallet": "w08",
+    "venue": "ondo",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 80,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-nado",
+    "wallet": "w08",
+    "venue": "nado",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 40,
+      "halfSpreadBps": 5
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w08-popdex",
+    "wallet": "w08",
+    "venue": "popdex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "3m",
+      "orderStyle": "limit",
+      "leverage": 4,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-lighterrh",
+    "wallet": "w09",
+    "venue": "lighterrh",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 60,
+      "halfSpreadBps": 5
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-ondo",
+    "wallet": "w09",
+    "venue": "ondo",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 70,
+      "halfSpreadBps": 25
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-nado",
+    "wallet": "w09",
+    "venue": "nado",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "5m",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w09-popdex",
+    "wallet": "w09",
+    "venue": "popdex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "30m",
+      "orderStyle": "market",
+      "leverage": 2,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-lighterrh",
+    "wallet": "w10",
+    "venue": "lighterrh",
+    "strategy": "market_making",
+    "variant": {
+      "orderStyle": "limit",
+      "leverage": 2,
+      "sizeUsd": 50,
+      "halfSpreadBps": 12
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-ondo",
+    "wallet": "w10",
+    "venue": "ondo",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-nado",
+    "wallet": "w10",
+    "venue": "nado",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "45m",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
+    },
+    "capitalUsd": 150,
+    "enabled": true
+  },
+  {
+    "id": "w10-popdex",
+    "wallet": "w10",
+    "venue": "popdex",
+    "strategy": "fsvo",
+    "variant": {
+      "timeframe": "1h",
+      "orderStyle": "limit",
+      "leverage": 3,
+      "sizeUsd": 50
     },
     "capitalUsd": 150,
     "enabled": true
