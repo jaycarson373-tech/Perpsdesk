@@ -14,7 +14,7 @@ const mode = process.argv[2];
 const out = arg("out", "data/paper.jsonl")!;
 
 interface Acc {
-  id: string; venue: string; strategy: string; variant: { timeframe?: string; orderStyle?: string; leverage?: number };
+  id: string; venue: string; strategy: string; variant: { timeframe?: string; orderStyle?: string; leverage?: number; halfSpreadBps?: number };
   capitalUsd: number; equityUsd: number; feesUsd: number; fundingUsd: number; volumeUsd: number; makerVolumeUsd: number; notionalUsd: number; active: boolean;
 }
 interface Row { ts: number; accounts: Pick<Acc, "id" | "venue" | "strategy" | "variant" | "capitalUsd" | "equityUsd" | "feesUsd" | "fundingUsd" | "volumeUsd" | "makerVolumeUsd" | "notionalUsd">[] }
@@ -52,33 +52,44 @@ function report() {
     for (const a of rows[i].accounts) oiH.set(a.id, (oiH.get(a.id) ?? 0) + dt * ((a.notionalUsd + (prev.get(a.id) ?? a.notionalUsd)) / 2));
   }
   const f0 = new Map(first.accounts.map((a) => [a.id, a]));
-  type G = { n: number; cap: number; pnl: number; fees: number; funding: number; vol: number; maker: number; oiH: number; worst: number };
-  const groups = new Map<string, G>();
+  type G = { n: number; cap: number; pnl: number; fees: number; funding: number; vol: number; maker: number; oiH: number };
+  const strat = (a: Row["accounts"][number]) =>
+    a.strategy === "fsvo" ? `fsvo ${a.variant.timeframe ?? ""}` : a.strategy === "market_making" && a.variant.halfSpreadBps ? `market_making ${a.variant.halfSpreadBps}bp` : a.strategy;
+  const by = { strategy: new Map<string, G>(), venue: new Map<string, G>(), detail: new Map<string, G>() };
+  const add = (m: Map<string, G>, key: string, d: G) => {
+    const g = m.get(key) ?? { n: 0, cap: 0, pnl: 0, fees: 0, funding: 0, vol: 0, maker: 0, oiH: 0 };
+    for (const k of Object.keys(d) as (keyof G)[]) g[k] += d[k];
+    m.set(key, g);
+  };
   for (const a of last.accounts) {
     const b = f0.get(a.id);
     if (!b) continue;
-    const key = `${a.strategy}${a.strategy === "fsvo" ? ` ${a.variant.timeframe ?? ""}` : ""} @ ${a.venue}`;
-    const g = groups.get(key) ?? { n: 0, cap: 0, pnl: 0, fees: 0, funding: 0, vol: 0, maker: 0, oiH: 0, worst: Infinity };
-    const pnl = a.equityUsd - b.equityUsd;
-    g.n++; g.cap += a.capitalUsd; g.pnl += pnl; g.fees += a.feesUsd - b.feesUsd; g.funding += a.fundingUsd - b.fundingUsd;
-    g.vol += a.volumeUsd - b.volumeUsd; g.maker += a.makerVolumeUsd - b.makerVolumeUsd; g.oiH += oiH.get(a.id) ?? 0;
-    g.worst = Math.min(g.worst, pnl);
-    groups.set(key, g);
+    const d: G = { n: 1, cap: a.capitalUsd, pnl: a.equityUsd - b.equityUsd, fees: a.feesUsd - b.feesUsd, funding: a.fundingUsd - b.fundingUsd,
+      vol: a.volumeUsd - b.volumeUsd, maker: a.makerVolumeUsd - b.makerVolumeUsd, oiH: oiH.get(a.id) ?? 0 };
+    add(by.strategy, strat(a), d);
+    add(by.venue, a.venue, d);
+    add(by.detail, `${strat(a)} @ ${a.venue}`, d);
   }
   const fmt = (x: number, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : "-");
+  const table = (title: string, m: Map<string, G>) => {
+    const t = [`## ${title}`, "", "| | accts | PnL $ | APR on capital | fees $ | funding $ | volume $/day | avg OI $ | cost per $1M vol | cost per $1k OI-day | maker % |", "|---|---|---|---|---|---|---|---|---|---|---|"];
+    // Best first: highest return on capital.
+    for (const [k, g] of [...m.entries()].sort((x, y) => y[1].pnl / y[1].cap - x[1].pnl / x[1].cap)) {
+      const cost = -g.pnl;
+      const apr = (g.pnl / g.cap) * (8760 / hours);
+      t.push(`| ${k} | ${g.n} | ${fmt(g.pnl)} | ${fmt(apr * 100, 0)}% | ${fmt(g.fees)} | ${fmt(g.funding)} | ${fmt((g.vol / hours) * 24, 0)} | ${fmt(g.oiH / hours, 0)} | ${g.vol > 0 ? fmt((cost / g.vol) * 1e6, 0) : "-"} | ${g.oiH > 0 ? fmt((cost / (g.oiH / 24)) * 1e3, 2) : "-"} | ${g.vol > 0 ? fmt((g.maker / g.vol) * 100, 0) : "-"} |`);
+    }
+    return [...t, ""];
+  };
   const lines = [
     `# Paper forward test: ${fmt(hours, 1)} h, ${rows.length} samples, ${last.accounts.length} accounts`,
     "",
-    "Cost = -(PnL incl. fees + funding). Negative = made money. Per day figures scale the window linearly.",
+    "APR annualizes PnL (after fees + funding) on the group's capital; short windows exaggerate it. Cost = -PnL: negative = made money.",
     "",
-    "| strategy @ venue | accts | PnL $ | fees $ | funding $ | volume $/day | avg OI $ | cost per $1M vol | cost per $1k OI-day | maker % |",
-    "|---|---|---|---|---|---|---|---|---|---|",
+    ...table("By strategy", by.strategy),
+    ...table("By venue", by.venue),
+    ...table("Strategy @ venue", by.detail),
   ];
-  const sorted = [...groups.entries()].sort((x, y) => -x[1].pnl / Math.max(x[1].vol, 1) + y[1].pnl / Math.max(y[1].vol, 1));
-  for (const [k, g] of sorted) {
-    const cost = -g.pnl;
-    lines.push(`| ${k} | ${g.n} | ${fmt(g.pnl)} | ${fmt(g.fees)} | ${fmt(g.funding)} | ${fmt((g.vol / hours) * 24, 0)} | ${fmt(g.oiH / hours, 0)} | ${g.vol > 0 ? fmt((cost / g.vol) * 1e6, 0) : "-"} | ${g.oiH > 0 ? fmt((cost / (g.oiH / 24)) * 1e3, 2) : "-"} | ${g.vol > 0 ? fmt((g.maker / g.vol) * 100, 0) : "-"} |`);
-  }
   const md = lines.join("\n");
   console.log(md);
   const mdOut = arg("md");

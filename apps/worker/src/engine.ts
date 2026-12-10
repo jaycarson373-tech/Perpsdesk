@@ -368,6 +368,7 @@ export class Desk {
       const mid = (book.bids[0][0] + book.asks[0][0]) / 2;
       const quoteSize = (a.variant.sizeUsd / 4) / mid;
       const p = defaultMMParams(quoteSize, (a.variant.sizeUsd * a.variant.leverage) / mid);
+      if (a.variant.halfSpreadBps) p.halfSpreadBps = a.variant.halfSpreadBps;
       const q = computeQuotes(book, this.ledger.position(a.id, symbol).sizeBase, p, this.signals.confluence(symbol).score);
       if (q) this.quotes.set(a.id, { symbol, q });
     }

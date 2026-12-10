@@ -15,6 +15,8 @@ export const Account = z.object({
     orderStyle: z.enum(["market", "limit"]).default("market"),
     leverage: z.number().default(3),
     sizeUsd: z.number().default(50),
+    /** market_making: per-account half spread, so the paper grid can test several against each other. */
+    halfSpreadBps: z.number().positive().optional(),
     note: z.string().optional(),
   }),
   capitalUsd: z.number().default(100),
@@ -62,6 +64,8 @@ export function resolveActive(accts: Account[], adapters?: Set<string>): Account
 
 /** Venues where every fill is taker-style (Imperial matches against the Lighter + Hyperliquid books). */
 const NO_MAKER = new Set(["imperial"]);
+/** Half spreads the grid's market makers are split across. The REAL tape study had 2-5bp losing to adverse selection. */
+const MM_SPREADS = [5, 12, 25];
 const FSVO_VARIANTS = ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h", "confluence"];
 
 /**
@@ -82,7 +86,9 @@ export function generateGrid(wallets: number, venues: string[], capitalUsd = 100
       const variant: Account["variant"] =
         strategy === "fsvo"
           ? { timeframe: FSVO_VARIANTS[Math.floor(i / 10 * 4 + slot) % FSVO_VARIANTS.length], orderStyle: w % 2 ? "market" : "limit", leverage: 2 + (w % 3), sizeUsd: 50 }
-          : { orderStyle: strategy === "market_making" ? "limit" : "market", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10 };
+          : strategy === "market_making"
+            ? { orderStyle: "limit", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10, halfSpreadBps: MM_SPREADS[(w + vi) % MM_SPREADS.length] }
+            : { orderStyle: "market", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10 };
       out.push({ id: `${wallet}-${venue}`, wallet, venue, strategy, variant, capitalUsd, enabled: true });
       i++;
     }
