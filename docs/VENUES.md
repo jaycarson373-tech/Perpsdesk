@@ -15,6 +15,10 @@ What each venue exposes, what it costs, and what is verified. "Verified" means c
 | Aster | `venues/aster.ts` | Binance-style fapi (public) | API key + signer (not wired) | **0% / 0.04%** crypto, 1.25 bps taker RWA (docs, 2026-12-10) | 8h / 4h / 1h per market, fraction per interval | | | OI one market per call (rolled) |
 | edgeX | `venues/edgex.ts` | REST v2 (public) | StarkEx L2 signatures (not wired) | **0.04% / 0.045%** (API default + VIP list, 2026-12-10) | 4h, fraction per interval | | | stock perps follow the real session |
 | GRVT | `venues/grvt.ts` | market-data REST (public, POST) | API key + EIP-712 (not wired) | **-0.0001% / 0.045%** Level 1 (help center, 2026-12-10) | 8h / 4h / 1h per market, **percent** per interval | | | tickers one market per call (rolled) |
+| Lighter RH | `venues/lighter.ts` (`createLighter`) | REST, same API as Lighter | API keys | **0 / 0** (Standard tier, verified 2026-12-10) | `/funding-rates` is 8h: divide by 8 | | | Robinhood Chain, USDG; see below |
+| Ondo Perps | `venues/ondo.ts` | REST (public reads) | SIWE JWT / API keys | **0.02% / 0.05%** base tier (verified 2026-12-10) | hourly, fraction | | | RWA-heavy, 18 crypto; see below |
+| Nado | `venues/nado.ts` | gateway + archive REST | EIP-712 linked signer | **0.01% / 0.035%** entry tier (verified 2026-12-10) | API reports 24h rate: divide by 24 | $100 notional (min fee basis) | | Ink L2, USDT0; see below |
+| Popdex | `venues/popdex.ts` | web app's keyless REST | wallet-signed | 0.032% taker **unverified**, maker unknown | hourly, fraction | $10 | | Bitget-built; see below |
 | Variational | none yet | analytics only | RFQ, house (OLP) is every counterparty | **0 fees** (docs) | | | | settles on Arbitrum; points to Q4 2026 |
 
 ## REAL (real.xyz)
@@ -98,6 +102,37 @@ Verified live 2026-12-10. `https://market-data.grvt.io`, every call a POST with 
 - `full/v1/ticker {instrument}` is one market per call. The adapter fetches all of them on the first tick (~5 s), then the 40 stalest per tick; each snapshot carries its ticker's time. `funding_rate` is **percent per that market's interval** (8h baseline 0.01, 4h baseline 0.005; `funding_rate_8h_curr` is the same number despite the name). `open_interest` in base units, volume = `buy_volume_24h_q + sell_volume_24h_q`. `session` reads REGULAR at all hours; TradFi perps trade 24/7 with EWMA marks off-hours.
 - `full/v1/book {instrument, depth:50}`, `full/v1/funding {instrument, start_time (ns string)}` (newest first, percent per interval).
 - Fees ([help center](https://help.grvt.io/en/articles/9614699-how-does-grvt-s-fee-model-work)), 30-day volume: Level 1 perps maker -0.0001% / taker 0.045%; Level 3 ($5M) -0.0008% / 0.039%; Level 9 ($1B) -0.003% / 0.024%.
+
+## Lighter RH (robinhoodchain.lighter.xyz, Robinhood Chain)
+
+Verified live 2026-12-10. A separate Lighter exchange (own accounts, books and funding) with the **same REST API** as Lighter mainnet ([docs](https://docs.lighter.xyz/developers/robinhood-chain/overview)), so `createLighter({ id: "lighterrh", base })` reuses the Lighter adapter. Base `https://api.rh.lighter.xyz/api/v1` (`LIGHTER_RH_API`), testnet `api.rh-testnet.lighter.xyz`, chain ID 466324, USDG collateral.
+- ~81 live perp markets (stocks, ETFs, pre-IPO, commodities, crypto), ~$390M/day. `/funding-rates` is 8h-normalized like mainnet (/8); `/fundings` history is percent per hour with the paying side. Checked against arbxyz (BTC 0.0001 %/h, NATGAS -0.2021 %/h, identical).
+- Markets with `status: "inactive"` (e.g. `SNDK_DELISTED`) or `is_frozen` are skipped (also on Lighter mainnet now).
+- Fees: Standard (default) 0 / 0; Plus 0.015% / 0.015%; Premium 0.012% / 0.035% down to 0.0084% / 0.0245% at $500M+ 14d. Standard REST limit is 60 req/min.
+
+## Ondo Perps (ondoperps.xyz)
+
+Verified live 2026-12-10 against the [OpenAPI spec](https://docs.ondoperps.xyz/api-reference/rest-spec.json). Base `https://api.ondoperps.xyz` (`ONDO_API`).
+- `GET /v1/perps/contracts`: 107 markets, 89 enabled (65 stocks, 12 ETFs, 6 commodities, 2 indices, 2 FX, 2 pre-IPO, 18 crypto). `fundingRate` is the last settled rate, a **fraction per hour**; `nextFundingRate` is the forecast. `openInterest` in base units (one side). `isClosed` flags off-hours (adapter sets `marketOpen: false`), `disabled` = delisted/not launched (skipped). No mark here.
+- `GET /v1/perps/mark_prices` (mark), `/v1/perps/depth?market=BTC-USD.P&depth<=100`, `/v1/perps/funding_rate_history?market&startTime&limit` (newest first, 168h available).
+- Funding: hourly, interest 0.03%/day; equity perps use a 0.5 multiplier (baseline 0.0000063/h), crypto 1, pre-IPO 0.005; cap ±1%/h (BTC ±0.9%). Checked against arbxyz (BTC 0.00125 %/h, SP500 0.00063 %/h, identical).
+- Fees ([docs](https://docs.ondoperps.xyz/fees)), 14-day volume: base 0.02% / 0.05%; $3M 0.015/0.045; $15M 0.01/0.04; $75M 0.005/0.035; $350M 0/0.03; $1.5B -0.003/0.025; $5B -0.005/0.022. The "0.035% taker" figure is tier 3. `GET /v1/perps/fee_tiers` returns `403 forbidden_country` from our egress, so the US is probably restricted for trading; market data is not.
+
+## Nado (nado.xyz, Ink)
+
+Verified live 2026-12-10. Vertex team, USDT0 collateral. Unified host `https://api.prod.nado.xyz` (`NADO_API`); the gateway rejects requests without `Accept-Encoding: gzip|br|deflate` (Node's fetch sends it). arbxyz still showed Nado as down at the same time, while the API answered normally.
+- `GET /gateway/v1/query?type=symbols`: `trading_status` live / reduce_only / post_only / not_tradable, fee rates x1e18. `GET /archive/v2/contracts?edge=false`: 84 perps, 78 tradable. `funding_rate` is the **predicted 24-hour rate**: divide by 24 (docs; baseline 0.0003/day = 0.0000125/h, same as Hyperliquid). `open_interest` counts **both sides**; the adapter uses `long_open_interest`. `kBONK`/`kPEPE` are x1000.
+- `GET /gateway/v2/orderbook?ticker_id=BTC-PERP_USDT0&depth=N`; `POST /archive/v1 {funding_rate_history:{product_id,start_time,limit}}` returns realized **hourly** `funding_rate_x18`, oldest first. Latest realized BTC hour (-0.00000342) matched the predicted rate /24 (-0.00000333).
+- Fees ([docs](https://docs.nado.xyz/core/fees-and-rebates)), 30-day volume: entry taker 3.5 bps / maker 1 bp ($25M: 3 / 0.5; $5B+: 1.5 / -0.8 rebate). FX perps 0.7 / 0.2 bps. Same numbers in the gateway symbols.
+
+## Popdex (popdex.xyz)
+
+Verified live 2026-12-10. Bitget-built DEX on its own chain, USDT collateral. No public API docs (docs.popdex.xyz does not resolve); the adapter uses the web app's keyless reads at `https://app.popdex.xyz/api` (`POPDEX_API`).
+- `GET /v1/config/symbols?category=Futures`: 100 markets (45 crypto, 55 RWA), `fundingInterval` in hours (all 1), `status`, `delistTime`. Cached 5 min.
+- `GET /v1/market/tickers?category=Futures&limit<=100&cursor=N`: `markPrice`, `fundingRate` (**fraction per 1h**), `openInterest` (base, one side), `turnover24h` (USD). Checked against arbxyz (BTC 0.00057 %/h, ETH 0.0011 %/h, OI $83.3M, identical).
+- `GET /v1/market/orderbook?category=Futures&symbol=BTCUSDT`: ~100 levels per side. No public funding history found.
+- Tickers: `BZ` = Brent (aliased to BRENTOIL), `CL` = WTI, `US500` = S&P 500 (SP500), `TECH100` = Nasdaq-100 (XYZ100), `kPEPE` x1000.
+- Fees: **unverified**. Not published; the app only gets them over the authenticated account socket. Config uses 0.032% taker as reported and the same for maker (conservative) until confirmed.
 
 ## Pacifica fee tiers (docs, 30-day volume, verified 2026-12-08)
 

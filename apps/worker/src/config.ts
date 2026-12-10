@@ -54,6 +54,18 @@ export const VENUES: Record<VenueId, VenueConfig> = {
   grvt: { id: "grvt", enabled: true, takerFee: 0.00045, makerFee: -0.000001, maxAccountsConfirmed: num(process.env.MAX_ACCTS_GRVT, 10) },
   // Imperial (Solana), verified 2026-12-10 (docs + live quote feeBps 1.0): 1 bp per side, no maker/taker split. Adapter: venues/imperial.ts.
   imperial: { id: "imperial", enabled: true, takerFee: 0.0001, makerFee: 0.0001, maxAccountsConfirmed: num(process.env.MAX_ACCTS_IMPERIAL, 10) },
+  // Lighter RH (Lighter on Robinhood Chain), verified 2026-12-10: Standard tier 0% / 0% (docs.lighter.xyz/developers/robinhood-chain/overview)
+  // and taker_fee/maker_fee "0.0000" on every market in /orderBookDetails. Adapter: venues/lighter.ts createLighter().
+  lighterrh: { id: "lighterrh", enabled: true, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_LIGHTERRH, 10) },
+  // Ondo Perps, verified 2026-12-10: base tier (<$3M 14d) maker 0.02% / taker 0.05% (docs.ondoperps.xyz/fees) = makerFee/takerFee on
+  // every market in /v1/perps/contracts. The 0.035% taker often quoted is Tier 3 ($75M+ 14d). Adapter: venues/ondo.ts.
+  ondo: { id: "ondo", enabled: true, takerFee: 0.0005, makerFee: 0.0002, maxAccountsConfirmed: num(process.env.MAX_ACCTS_ONDO, 10) },
+  // Nado (Ink), verified 2026-12-10: entry tier taker 3.5 bps / maker 1 bp (docs.nado.xyz/core/fees-and-rebates) = taker_fee_rate_x18 /
+  // maker_fee_rate_x18 in gateway symbols (FX perps 0.7 / 0.2 bps). Adapter: venues/nado.ts.
+  nado: { id: "nado", enabled: true, takerFee: 0.00035, makerFee: 0.0001, maxAccountsConfirmed: num(process.env.MAX_ACCTS_NADO, 10) },
+  // Popdex: UNVERIFIED. No public docs or fee endpoint (fees only reach the app over the authed account socket). Taker 0.032% as
+  // reported; maker unknown, set equal to taker to stay conservative. Adapter: venues/popdex.ts.
+  popdex: { id: "popdex", enabled: true, takerFee: 0.00032, makerFee: 0.00032, maxAccountsConfirmed: num(process.env.MAX_ACCTS_POPDEX, 10) },
 };
 
 export const CONFIG = {

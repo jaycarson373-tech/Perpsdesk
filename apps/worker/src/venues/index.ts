@@ -1,7 +1,7 @@
 import { CONFIG, VENUES } from "../config.js";
 import type { VenueAdapter } from "../types.js";
 import { hyperliquid, tradexyz } from "./hyperliquid.js";
-import { lighter } from "./lighter.js";
+import { lighter, lighterrh } from "./lighter.js";
 import { createMockVenue } from "./mock.js";
 import { backpack, extended, paradex } from "./extra.js";
 import { pacifica } from "./pacifica.js";
@@ -14,8 +14,11 @@ import { arcus } from "./arcus.js";
 import { aster } from "./aster.js";
 import { edgex } from "./edgex.js";
 import { grvt } from "./grvt.js";
+import { ondo } from "./ondo.js";
+import { nado } from "./nado.js";
+import { popdex } from "./popdex.js";
 
-const LIVE: Record<string, VenueAdapter> = { hyperliquid, tradexyz, pacifica, lighter, extended, paradex, backpack, real, imperial, risex, txflow, phoenix, arcus, aster, edgex, grvt };
+const LIVE: Record<string, VenueAdapter> = { hyperliquid, tradexyz, pacifica, lighter, extended, paradex, backpack, real, imperial, risex, txflow, phoenix, arcus, aster, edgex, grvt, lighterrh, ondo, nado, popdex };
 
 /** Venues with a working adapter. Mock mode simulates exactly these, so mock and live show the same venue set. */
 export const ADAPTER_IDS = Object.keys(LIVE);

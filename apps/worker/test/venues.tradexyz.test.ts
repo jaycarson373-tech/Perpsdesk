@@ -57,6 +57,10 @@ describe("symbol aliases", () => {
     expect(normalizeSymbol("GOLD").symbol).toBe("XAU"); // Phoenix, trade.xyz
     expect(normalizeSymbol("CL").symbol).toBe("WTI");
     expect(normalizeSymbol("SMSN").symbol).toBe("SAMSUNG");
+    expect(normalizeSymbol("BZUSDT").symbol).toBe("BRENTOIL"); // Popdex
+    expect(normalizeSymbol("US500").symbol).toBe("SP500"); // Ondo, Popdex
+    expect(normalizeSymbol("US100").symbol).toBe("XYZ100"); // Ondo
+    expect(normalizeSymbol("TECH100").symbol).toBe("XYZ100"); // Popdex
   });
   it("leaves look-alikes that are different assets alone", () => {
     expect(normalizeSymbol("SPX").symbol).toBe("SPX"); // SPX6900 token, not the S&P 500

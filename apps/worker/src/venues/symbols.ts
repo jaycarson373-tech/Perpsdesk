@@ -10,10 +10,15 @@ const K_BASES = new Set(["BONK", "PEPE", "SHIB", "FLOKI", "LUNC", "NEIRO", "DOGS
 
 /** Same underlying, different ticker. Checked live 2026-12-10 against prices on every venue. NOT aliased on purpose:
  * SPX (the SPX6900 token, not the S&P), GAS (NEO gas), PAXG / XAUT (gold tokens, not the XAU contract), SKHY (a
- * different listing from SKHYNIX). The price-gap guard still refuses any pair whose prices disagree. */
+ * different listing from SKHYNIX). Same ticker, different price (2026-12-10): Ondo PURR (7.2) vs Hyperliquid PURR (0.059),
+ * Nado SNDK (682) vs ~85 everywhere else. The price-gap guard still refuses any pair whose prices disagree. */
 const ALIASES: Record<string, string> = {
   XNG: "NATGAS", NG: "NATGAS", GOLD: "XAU", SILVER: "XAG", CL: "WTI", USOIL: "WTI", BRENT: "BRENTOIL",
   PLATINUM: "XPT", COPPER: "XCU", SKHX: "SKHYNIX", SMSN: "SAMSUNG",
+  // Checked live 2026-12-10 22:05 UTC: Popdex BZ 88.09 vs trade.xyz BRENTOIL 87.97 / Lighter RH 87.95 / Ondo BRENT 87.92;
+  // Ondo US500 7033.6, Popdex US500 7038.2 vs trade.xyz SP500 7033.3; Ondo US100 25909, Popdex TECH100 25937 vs
+  // trade.xyz XYZ100 (its Nasdaq-100 perp) 25919.
+  BZ: "BRENTOIL", US500: "SP500", US100: "XYZ100", TECH100: "XYZ100",
 };
 
 export function normalizeSymbol(raw: string): { symbol: string; scale: number } {
