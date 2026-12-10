@@ -12,6 +12,9 @@ What each venue exposes, what it costs, and what is verified. "Verified" means c
 | Paradex | `venues/extra.ts` | REST | API keys | 0 / 0.02% API orders (verified) | 8h (per-market interval) | | | |
 | Backpack | `venues/extra.ts` | REST | API keys | 0.02% / 0.05% (unverified) | hourly | | | depth bids come ascending |
 | Imperial | `venues/imperial.ts` | | | 1 bp open + 1 bp close, no maker/taker split (docs) | | | | points below |
+| Aster | `venues/aster.ts` | Binance-style fapi (public) | API key + signer (not wired) | **0% / 0.04%** crypto, 1.25 bps taker RWA (docs, 2026-12-10) | 8h / 4h / 1h per market, fraction per interval | | | OI one market per call (rolled) |
+| edgeX | `venues/edgex.ts` | REST v2 (public) | StarkEx L2 signatures (not wired) | **0.04% / 0.045%** (API default + VIP list, 2026-12-10) | 4h, fraction per interval | | | stock perps follow the real session |
+| GRVT | `venues/grvt.ts` | market-data REST (public, POST) | API key + EIP-712 (not wired) | **-0.0001% / 0.045%** Level 1 (help center, 2026-12-10) | 8h / 4h / 1h per market, **percent** per interval | | | tickers one market per call (rolled) |
 | Variational | none yet | analytics only | RFQ, house (OLP) is every counterparty | **0 fees** (docs) | | | | settles on Arbitrum; points to Q4 2026 |
 
 ## REAL (real.xyz)
@@ -68,6 +71,33 @@ Verified live 2026-12-10. dYdX team x Robinhood, USDG collateral. `https://api.a
 - `/v1/l2OrderBook/{market}`, `/v1/fundingRates?market&from&to` (microseconds).
 - Fees (30-day): base 1.5/4.5 bps maker/taker; maker rebate only from $500M. Points S1 250k/week (formula not public). Public per-wallet `/v1/leaderboard?address=` (volume, fees, PnL; 1e9 = $1).
 - Ed25519 API keys registered by the wallet cannot withdraw. Not for US, CA, UK.
+
+## Aster (asterdex.com, Pro perps)
+
+Verified live 2026-12-10. `https://fapi.asterdex.com`, Binance-futures-style, no key. Docs moved to docs.asterdexcorp.com.
+- `/fapi/v1/exchangeInfo`: ~650 symbols. Kept: `status` TRADING + PERPETUAL (SETTLING = being delisted, PENDING_TRADING = not live). One market per base: USDT wins over the USDC / USD1 / `U` duplicates (BTCUSDT over BTCUSD1 and BTCU). `1000PEPE` etc. are x1000. About 567 live.
+- `/fapi/v1/premiumIndex` (mark, `lastFundingRate` = **fraction per interval**, `nextFundingTime` ms) + `/fapi/v1/fundingInfo` (`fundingIntervalHours` per market: ~370 at 4h, ~320 at 8h, ~75 at 1h; Aster changes it without notice when a market pins its cap). BTC 0.00008162 per 8h matched arbxyz's 0.008164% / 8h.
+- `/fapi/v1/ticker/24hr`: `quoteVolume` in USD. Open interest is **only** per symbol (`/fapi/v1/openInterest?symbol=`, base units), so the adapter refreshes 40 per tick, most-traded first (~15 ticks for all). Rate limit 2400 weight/min per IP.
+- `/fapi/v1/depth?limit=50`, `/fapi/v1/fundingRate?symbol&startTime&limit` (oldest first; interval read from the gap between settlements).
+- Fees ([docs](https://docs.asterdexcorp.com/trading/perpetuals/fees-and-specs/fees)): crypto general maker 0 / taker 0.04% (VIP tiers lower it); "Group B" small caps 0.1% taker; RWA 1.25 bps taker flat; USD1 BTC/ETH/SOL 0.04%. MM program and VIP program separate.
+
+## edgeX (edgex.exchange)
+
+Verified live 2026-12-10. `https://edgex-prod-v2.edgex.exchange/api/v2/public` (the host in the API docs' examples). The old `pro.edgex.exchange/api/v1/...` paths now return the web app.
+- `meta/getMetaData`: 199 contracts, `BTCUSDC`, `1000PEPEUSDC`. 64 have `enableDisplay: false` (hidden in the app, mostly retired stocks); skipped, leaving 135. `enableOpenPosition: false` = reduce-only.
+- `funding/getLatestFundingRate?contractId=a,b,c` takes a comma list, so one call covers every market: `markPrice`, `fundingRate` (**fraction per 4h**, last finalized), `forecastFundingRate`, `fundingTime`. Baseline is 0.00005 / 4h (interest 0.0003/day / 6). BTC 0.00005 matched arbxyz's 0.005% / 4h.
+- OI and volume: the documented `quote/getTicker` is one contract per call; the public CMC feed `cmc/getContracts` has all of them. Its `open_interest_usd` is long + short, so the adapter uses `long_open_interest_usd` (one side, like Hyperliquid).
+- Stocks/FX: `quote/getMarketStatus?contractId=` (`status: false` outside the real session). One per call, rolled 12 per tick; a stock with no status yet counts as closed.
+- `quote/getDepth` takes `level` 15 or 200 only. `funding/getFundingRatePage` with `filterSettlementFundingRate=true` gives settlements, newest first, 100 per page.
+- Fees: every contract's `defaultTakerFeeRate` / `defaultMakerFeeRate` is 0.00045 / 0.0004, and `vip/config/list` no-tier rows are those minus the staking discount (0.000441 = 0.00045 x 0.98). VIP 1 ($10M 30d) 0.043% / 0.038%, down to VIP 6 0.02% / 0.015%. The 0.038% taker quoted by third-party reviews is out of date.
+
+## GRVT (grvt.io)
+
+Verified live 2026-12-10. `https://market-data.grvt.io`, every call a POST with a JSON body. api-docs.grvt.io answers 403 from our host, so units come from help.grvt.io and the live data.
+- `full/v1/instruments {kind:["PERPETUAL"], is_active:true}`: 184 USDT perps (78 crypto, 98 equities, 8 commodities). `KPEPE`, `KBONK`, `KSHIB` are x1000; `KSTR`, `KAIA`, `KAITO` are not. `funding_interval_hours` 8 / 4 / 1 per market.
+- `full/v1/ticker {instrument}` is one market per call. The adapter fetches all of them on the first tick (~5 s), then the 40 stalest per tick; each snapshot carries its ticker's time. `funding_rate` is **percent per that market's interval** (8h baseline 0.01, 4h baseline 0.005; `funding_rate_8h_curr` is the same number despite the name). `open_interest` in base units, volume = `buy_volume_24h_q + sell_volume_24h_q`. `session` reads REGULAR at all hours; TradFi perps trade 24/7 with EWMA marks off-hours.
+- `full/v1/book {instrument, depth:50}`, `full/v1/funding {instrument, start_time (ns string)}` (newest first, percent per interval).
+- Fees ([help center](https://help.grvt.io/en/articles/9614699-how-does-grvt-s-fee-model-work)), 30-day volume: Level 1 perps maker -0.0001% / taker 0.045%; Level 3 ($5M) -0.0008% / 0.039%; Level 9 ($1B) -0.003% / 0.024%.
 
 ## Pacifica fee tiers (docs, 30-day volume, verified 2026-12-08)
 

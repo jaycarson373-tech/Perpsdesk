@@ -42,6 +42,16 @@ export const VENUES: Record<VenueId, VenueConfig> = {
   phoenix: { id: "phoenix", enabled: true, takerFee: 0.00035, makerFee: 0.00005, maxAccountsConfirmed: num(process.env.MAX_ACCTS_PHOENIX, 10) },
   // Arcus (dYdX x Robinhood, Robinhood Chain), /v1/feetiers verified 2026-12-10: base maker 1.5 bps, taker 4.5 bps. Adapter: venues/arcus.ts.
   arcus: { id: "arcus", enabled: true, takerFee: 0.00045, makerFee: 0.00015, maxAccountsConfirmed: num(process.env.MAX_ACCTS_ARCUS, 10) },
+  // Aster Pro perps, docs.asterdexcorp.com/trading/perpetuals/fees-and-specs/fees (read 2026-12-10): "Crypto - General" taker
+  // 0.04%, maker 0 (VIP tiers lower the taker). RWA pairs 1.25 bps taker, "Group B" pairs 0.1% taker. Adapter: venues/aster.ts.
+  aster: { id: "aster", enabled: true, takerFee: 0.0004, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_ASTER, 10) },
+  // edgeX, verified 2026-12-10 via /api/v2/public/meta/getMetaData defaultTakerFeeRate 0.00045 / defaultMakerFeeRate 0.0004
+  // on every contract, and /api/v2/public/vip/config/list (no-tier rows = those x (1 - staking discount)). Third-party
+  // reviews quoting 0.038% taker / 0.012% maker are out of date. Adapter: venues/edgex.ts.
+  edgex: { id: "edgex", enabled: true, takerFee: 0.00045, makerFee: 0.0004, maxAccountsConfirmed: num(process.env.MAX_ACCTS_EDGEX, 10) },
+  // GRVT Level 1 (30d volume < $1M), help.grvt.io "How does Grvt's Fee Model work?" (read 2026-12-10): perps taker 0.045%,
+  // maker -0.0001% (rebate). Adapter: venues/grvt.ts.
+  grvt: { id: "grvt", enabled: true, takerFee: 0.00045, makerFee: -0.000001, maxAccountsConfirmed: num(process.env.MAX_ACCTS_GRVT, 10) },
   // Imperial (Solana), verified 2026-12-10 (docs + live quote feeBps 1.0): 1 bp per side, no maker/taker split. Adapter: venues/imperial.ts.
   imperial: { id: "imperial", enabled: true, takerFee: 0.0001, makerFee: 0.0001, maxAccountsConfirmed: num(process.env.MAX_ACCTS_IMPERIAL, 10) },
 };

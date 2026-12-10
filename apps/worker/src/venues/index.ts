@@ -11,8 +11,11 @@ import { risex } from "./risex.js";
 import { txflow } from "./txflow.js";
 import { phoenix } from "./phoenix.js";
 import { arcus } from "./arcus.js";
+import { aster } from "./aster.js";
+import { edgex } from "./edgex.js";
+import { grvt } from "./grvt.js";
 
-const LIVE: Record<string, VenueAdapter> = { hyperliquid, tradexyz, pacifica, lighter, extended, paradex, backpack, real, imperial, risex, txflow, phoenix, arcus };
+const LIVE: Record<string, VenueAdapter> = { hyperliquid, tradexyz, pacifica, lighter, extended, paradex, backpack, real, imperial, risex, txflow, phoenix, arcus, aster, edgex, grvt };
 
 /** Venues with a working adapter. Mock mode simulates exactly these, so mock and live show the same venue set. */
 export const ADAPTER_IDS = Object.keys(LIVE);
