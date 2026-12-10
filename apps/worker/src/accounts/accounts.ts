@@ -87,7 +87,7 @@ export function generateGrid(wallets: number, venues: string[], capitalUsd = 100
         strategy === "fsvo"
           ? { timeframe: FSVO_VARIANTS[Math.floor(i / 10 * 4 + slot) % FSVO_VARIANTS.length], orderStyle: w % 2 ? "market" : "limit", leverage: 2 + (w % 3), sizeUsd: 50 }
           : strategy === "market_making"
-            ? { orderStyle: "limit", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10, halfSpreadBps: MM_SPREADS[(w + vi) % MM_SPREADS.length] }
+            ? { orderStyle: "limit", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10, halfSpreadBps: MM_SPREADS[(slot - 8 + vi) % MM_SPREADS.length] }
             : { orderStyle: "market", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10 };
       out.push({ id: `${wallet}-${venue}`, wallet, venue, strategy, variant, capitalUsd, enabled: true });
       i++;

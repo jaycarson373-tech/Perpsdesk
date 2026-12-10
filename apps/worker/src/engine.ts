@@ -195,7 +195,9 @@ export class Desk {
 
     // 3. Record funding history, pre-rank, fetch books for the top symbols, then re-rank with execution costs
     const pre0 = scanFundingArb(this.markets, { history: this.fundingHistory });
-    await this.seedHistory(pre0.slice(0, 20).map((o) => o.symbol));
+    // Seed history for pairs that could actually qualify (liquid, same contract); the raw top of the list is thin-market spikes.
+    const seedable = pre0.filter((o) => !o.flags.some((f) => /^(thin OI|low volume|dead market|price gap)/.test(f)));
+    await this.seedHistory([...new Set(seedable.map((o) => o.symbol))].slice(0, 40));
     for (const m of this.markets) this.fundingHistory.record(m.venue, m.symbol, m.fundingHourly, m.ts);
     const pre = scanFundingArb(this.markets, { history: this.fundingHistory });
     const symbols = [...new Set([...fsvoSymbols(), ...pre.map((o) => o.symbol)])].slice(0, CONFIG.desk.maxBookSymbols);
