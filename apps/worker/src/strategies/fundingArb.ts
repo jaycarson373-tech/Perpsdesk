@@ -2,6 +2,10 @@ import { CONFIG, VENUES } from "../config.js";
 import type { MarketSnapshot } from "../types.js";
 import type { ExecCost } from "./execCost.js";
 import type { FundingHistory } from "./fundingHistory.js";
+import { underlyingOpen } from "./sessions.js";
+
+/** Venues that only list real-world assets: anything they list is a stock / commodity / FX symbol. */
+const RWA_VENUES = new Set(["tradexyz", "ondo"]);
 
 export interface FundingArbOpportunity {
   symbol: string;
@@ -67,6 +71,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 
   const cover = (m: MarketSnapshot) => o.history?.avg(m.venue, m.symbol, DAY, now)?.coverage ?? 0;
   const F = CONFIG.fundingArb;
+  const rwa = new Set(markets.filter((m) => RWA_VENUES.has(m.venue)).map((m) => m.symbol));
 
   const out: FundingArbOpportunity[] = [];
   for (const [symbol, ms] of bySymbol) {
@@ -90,6 +95,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 
         const flags: string[] = [];
         if (hi.marketOpen === false || lo.marketOpen === false) flags.push("market closed");
+        else if (!underlyingOpen(symbol, rwa, now)) flags.push("underlying closed (stale oracle, gap risk at the open)");
         if (r24 !== undefined && r24 < spreadHourly * 0.5) flags.push("snapshot spike (24h realized much lower)");
         if ((ch && !ch.fillable) || (cl && !cl.fillable)) flags.push("thin book at size");
         // Listed but dead (e.g. Imperial UMA: no rate in force, OI 0, volume 0). Unknown (undefined) is not dead.
@@ -143,7 +149,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 }
 
 function classify(o: FundingArbOpportunity): FundingArbOpportunity["mode"] {
-  if (!o.fillable || o.flags.includes("market closed") || o.flags.some((f) => f.startsWith("dead market")) || o.flags.some((f) => f.startsWith("price gap")) || o.basisBps <= -15) return null;
+  if (!o.fillable || o.flags.includes("market closed") || o.flags.some((f) => f.startsWith("underlying closed")) || o.flags.some((f) => f.startsWith("dead market")) || o.flags.some((f) => f.startsWith("price gap")) || o.basisBps <= -15) return null;
   const F = CONFIG.fundingArb;
   const carry = !o.flags.some((f) => f.startsWith("thin OI") || f.startsWith("low volume") || f.startsWith("no funding history") || f.startsWith("snapshot spike"))
     && (o.realized7dHourly === undefined || o.realized7dHourly > 0) // must have paid over the week, not just today

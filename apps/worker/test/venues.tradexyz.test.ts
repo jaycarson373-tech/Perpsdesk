@@ -44,7 +44,7 @@ describe("trade.xyz (Hyperliquid HIP-3 dex xyz)", () => {
     const book = await xyz.fetchBook("NATGAS");
     expect(JSON.parse((f.mock.calls[1][1] as { body: string }).body)).toEqual({ type: "l2Book", coin: "xyz:NATGAS" });
     expect(book.bids[0]).toEqual([3.5247, 1781.1]);
-    const hist = await xyz.fetchFundingHistory("NATGAS", 24);
+    const hist = await xyz.fetchFundingHistory!("NATGAS", 24);
     expect(JSON.parse((f.mock.calls[2][1] as { body: string }).body).coin).toBe("xyz:NATGAS");
     expect(hist[0].hourly).toBeCloseTo(-0.0021957683, 10);
   });
