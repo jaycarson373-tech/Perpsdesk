@@ -1,0 +1,46 @@
+# Venues
+
+What each venue exposes, what it costs, and what is verified. "Verified" means checked against the live API or official docs on the date given. Anything not marked verified is a placeholder to confirm.
+
+| Venue | Adapter | Data API | Trading | Maker / taker | Funding | Min order | Max lev | Notes |
+|---|---|---|---|---|---|---|---|---|
+| REAL | `venues/real.ts` | indexer (public) | POST matching API + signer (not wired) | **0% / 0.019%** (beta, verified 2026-12-10) | hourly | $10 mainnet, $0 testnet (BTC) | 40x BTC mainnet | see below |
+| Hyperliquid | `venues/hyperliquid.ts` | info API | agent keys | 0.015% / 0.045% (base) | hourly | | | |
+| Pacifica | `venues/pacifica.ts` | REST | agent keys | 0.015% / 0.04% at tier 1 (verified, tiers below) | hourly | | | MM program |
+| Lighter | `venues/lighter.ts` | REST | API keys | 0 / 0 (verified) | `/funding-rates` is 8h: divide by 8 | | | refuses US IPs |
+| Extended | `venues/extra.ts` | REST | API keys | 0 / 0.025% (unverified) | hourly | | | refuses US IPs, stock perps have off-hours |
+| Paradex | `venues/extra.ts` | REST | API keys | 0 / 0.02% API orders (verified) | 8h (per-market interval) | | | |
+| Backpack | `venues/extra.ts` | REST | API keys | 0.02% / 0.05% (unverified) | hourly | | | depth bids come ascending |
+| Imperial | none yet | | | 1 bp open + 1 bp close, no maker/taker split (docs) | | | | points below |
+| Variational | none yet | analytics only | RFQ, house (OLP) is every counterparty | **0 fees** (docs) | | | | settles on Arbitrum; points to Q4 2026 |
+
+## REAL (real.xyz)
+
+- **Indexers:** mainnet `https://indexer.api.real.xyz/api/v1`, testnet `https://indexer.api.testnet.real.xyz/api/v1`. Pick with `REAL_ENV`.
+- `GET /markets`: id, symbol (`BTC-USDT`; testnet also lists HL-mirrored `BTC-USDT-HL`, kept apart as `BTC-HL`), `price` (mark, oracle based), funding config, `order_rules` (tick, lot, `min_order_value`, `maker_shield_ms` 200), `risk_engine` (imr, mmr, `max_leverage`), fee rates, `trading_mode.effective_mode`, designated MM accounts under `roles`.
+- `GET /funding-rates/historic`: `funding_rate` per hourly settlement = `corrected_premium / 8`, so it is already per hour.
+- `GET /markets/{id}/orderbook`: resting **orders**, aggregated by price into levels by the adapter. Mainnet BTC on 2026-12-10: ~0.5 bp spread, ~0.9 BTC per level.
+- `GET /trades`, `/liquidations`, `/accounts/{id}`, `/accounts/{id}/orders|fills`, `/positions/*`, `/funding-payments`, `/balance-updates`, `/deposits`: public, paged with `p[s]` (size) and `p[c]` (cursor), filters like `f[account_ids]`, `f[market_ids]`.
+- **Who trades (mainnet, 6.4h sample 2026-12-10):** ~$27M/day pace, but 22 accounts; REAL's two designated market-maker accounts were 95.9% of two-sided volume, and fees were paid on 0.5% of trades. Outside flow was roughly $1M/day. Ask REAL how future points/rewards treat volume traded against their MMs before scaling volume there.
+- **Testnet:** 1,000 USDT on approval, top-up when under 200 (every 2h). Testnet has fee tiers with maker rebates that mainnet docs don't list; testnet insurance fund is empty (REAL confirmed), so liquidations/ADL behave differently from mainnet.
+- **Paper market maker on the mainnet tape** (fsvo-lab `lab/mm_sim.py`, first 6.4h run): quoting 1–3 bps from the last price filled ~$0.5–0.9M/day across all markets but lost ~$350–400 per $1M to adverse selection; ~10 bps was roughly breakeven at ~$100k/day. A full week is being tested.
+
+## Pacifica fee tiers (docs, 30-day volume, verified 2026-12-08)
+
+| Tier | Volume | Maker | Taker |
+|---|---|---|---|
+| 1 | 0 | 0.015% | 0.040% |
+| 2 | > $5M | 0.012% | 0.038% |
+| 3 | > $10M | 0.009% | 0.036% |
+| 4 | > $25M | 0.006% | 0.034% |
+| 5 | > $50M | 0.003% | 0.032% |
+| VIP 1–3 | > $100M / $250M / $500M | 0.000% | 0.030% / 0.029% / 0.028% |
+
+No negative maker rate. Market maker program (apply via ops@pacifica.fi or Discord): zero fees on maker fills, plus a pool of 12% of fees from MM counterparties + points, scored on maker volume, pairs, spread, depth and uptime. Funding hourly: `(premium + clamp(interest - premium, ±0.05%)) / 8`, capped ±4%/h. Builder codes: builder sets a fee rate up to the user's approved max; 10% of print-order premiums.
+
+## Points rules (what we know)
+
+- **Imperial** (docs): weekly pools of 15,000 trading points + 5,000 referral points. Share = weekly volume × boosts. **Eligible volume is capped at 250× your average open interest** (holding positions matters, churning doesn't). Boosts add up to 7.4x: season trader +0.7x, rank tiers up to +1.0x, daily streak ($100+/day) up to +0.6x, weekly streak ($1k+/week) up to +0.6x, losing-week boost up to +0.5x, Telegram/X link +0.5x for 7 days each, referral code +0.25–0.5x.
+- **Pacifica:** points weekly; MM program points (2M per period). Volume is very MM-heavy (34–44x volume/TVL on weekdays).
+- **Variational:** Omni points since Dec 2025, weekly on Fridays, ends no later than end of Q4 2026; 10% referral; activity metrics not published; inorganic activity can be excluded.
+- **REAL:** no points program announced yet.

@@ -29,7 +29,8 @@ export const VENUES: Record<VenueId, VenueConfig> = {
   backpack: { id: "backpack", enabled: true, takerFee: 0.0005, makerFee: 0.0002, maxAccountsConfirmed: num(process.env.MAX_ACCTS_BACKPACK, 10) },
   // No public API wired yet — tracked for points, traded manually until adapters exist.
   variational: { id: "variational", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_VARIATIONAL, 10) },
-  real: { id: "real", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_REAL, 10) },
+  // REAL mainnet beta, verified 2026-12-10 (docs + /markets fees): maker 0%, taker 0.019%. Adapter: venues/real.ts.
+  real: { id: "real", enabled: true, takerFee: 0.00019, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_REAL, 10) },
   imperial: { id: "imperial", enabled: false, takerFee: 0, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_IMPERIAL, 10) },
 };
 

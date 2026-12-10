@@ -27,11 +27,12 @@ describe("accounts", () => {
     expect(new Set(g.map((a) => a.id)).size).toBe(100);
   });
   it("caps active accounts per venue (default 10, per BUILD_PLAN) and skips venues without adapters", () => {
-    const g = acc.generateGrid(12, ["hyperliquid", "real"]);
+    const g = acc.generateGrid(12, ["hyperliquid", "variational"]);
     const r = acc.resolveActive(g);
     expect(r.filter((a) => a.venue === "hyperliquid" && a.active)).toHaveLength(10);
     expect(r.find((a) => a.venue === "hyperliquid" && !a.active)?.blockedReason).toMatch(/venue cap \(10\)/);
-    expect(r.every((a) => a.venue !== "real" || !a.active)).toBe(true);
+    expect(r.filter((a) => a.venue === "variational")).toHaveLength(12);
+    expect(r.every((a) => a.venue !== "variational" || !a.active)).toBe(true);
   });
 });
 

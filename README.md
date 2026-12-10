@@ -4,7 +4,7 @@ Personal perp DEX desk: funding arb, spread arb, market making, FSVZO signals (T
 100-account manager with per-venue caps, weekly points log + points-formula reverse engineering.
 
 - Paper trading only. LIVE_TRADING=false and DRY_RUN=true by default; live signers are not implemented.
-- MOCK=true (default) runs on simulated markets. Set MOCK=false for live data from Hyperliquid, Pacifica, Lighter, Extended, Paradex and Backpack
+- MOCK=true (default) runs on simulated markets. Set MOCK=false for live data from Hyperliquid, Pacifica, Lighter, Extended, Paradex, Backpack and REAL
   (public APIs, no keys). What is live and what is still simulated: [docs/LIVE_VS_DEMO.md](docs/LIVE_VS_DEMO.md).
 - Every strategy parameter, venue switch, account cap and per-account override is edited on the dashboard's **Settings** and **Wallets** pages
   and applies on the next tick. Env vars only seed the defaults on first boot.
