@@ -19,6 +19,14 @@ describe("funding arb", () => {
     expect(top.breakevenHours).toBeCloseTo(2.25);
     expect(top.netApr).toBeLessThan(top.grossApr);
   });
+  it("never trades a dead leg (listed with OI 0 and volume 0)", () => {
+    const dead = { ...m("imperial", "UMA", 0), openInterestUsd: 0, volume24hUsd: 0 };
+    const [top] = scanFundingArb([dead, m("hyperliquid", "UMA", -0.002)], 72);
+    expect(top.flags).toContain("dead market (no OI, no volume)");
+    expect(top.mode).toBeNull();
+    const unknown = { ...m("txflow", "UMA", 0), openInterestUsd: undefined, volume24hUsd: undefined };
+    expect(scanFundingArb([unknown, m("hyperliquid", "UMA", -0.002)], 72)[0].flags).not.toContain("dead market (no OI, no volume)");
+  });
   it("ignores symbols on a single venue", () => {
     expect(scanFundingArb([m("hyperliquid", "BTC", 0.001)])).toHaveLength(0);
   });
