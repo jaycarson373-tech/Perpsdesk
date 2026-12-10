@@ -13,6 +13,7 @@ const GET_ROUTES: Record<string, string> = {
   points: "/api/points",
   "points/model": "/api/points/model",
   "points/draft": "/api/points/draft",
+  "points/rules": "/api/points/rules",
   "points.csv": "/api/points.csv",
   settings: "/api/settings",
   "settings/log": "/api/settings/log",
@@ -97,6 +98,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     if (key === "points") return json(demoPoints(), 200, "demo");
     if (key === "points/model") return json(demoPointsModel(), 200, "demo");
     if (key === "points/draft") return json(demoPointsDraft(), 200, "demo");
+    if (key === "points/rules") return json({ rules: [], advice: [], note: "Connect the worker to see each venue's points rules." }, 200, "demo");
     return new NextResponse(demoPointsCsv(), {
       headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="points-demo.csv"', "x-desk-source": "demo" },
     });

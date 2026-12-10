@@ -7,7 +7,7 @@ import { postDesk, usePoll } from "@/lib/client";
 import { int, num, usd, usdCompact } from "@/lib/format";
 import { weekStart } from "@/lib/pointsModel";
 import { PointsEntrySchema } from "@/lib/schemas";
-import { POINTS_FEATURES, isFittedModel, type PointsEntry, type PointsFeature, type PointsModelResult } from "@/lib/types";
+import { POINTS_FEATURES, isFittedModel, type PointsEntry, type PointsFeature, type PointsModelResult, type PointsRulesResponse, type VenuePointsRules } from "@/lib/types";
 
 const FEATURE_LABEL: Record<PointsFeature, string> = {
   volumeUsd: "volume",
@@ -228,7 +228,40 @@ function AddWeek({ onSaved }: { onSaved: () => void }) {
   );
 }
 
+function RulesCard({ r }: { r: VenuePointsRules }) {
+  return (
+    <div className="panel p-3.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="font-[650]">{r.venue}</h3>
+        <span className={`chip ${r.status === "live" ? "text-up" : "text-dim"}`}>{r.status}</span>
+      </div>
+      <p className="mt-1 text-2xs text-dim">{r.program}{r.cadence ? ` · ${r.cadence}` : ""}</p>
+      {r.drivers.length > 0 && (
+        <ul className="mt-2.5 flex flex-col gap-1.5 text-[0.8125rem]">
+          {r.drivers.map((d) => (
+            <li key={d.driver + d.note}>
+              <span className="font-[600]">{d.driver}</span>{" "}
+              <span className={`text-2xs ${d.evidence === "verified" ? "text-up" : "text-amber"}`}>{d.weight}, {d.evidence}</span>
+              <div className="text-2xs text-dim">{d.note}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.caps.length > 0 && <p className="mt-2 text-2xs"><span className="text-amber">Caps:</span> {r.caps.join(" · ")}</p>}
+      {r.boosts.length > 0 && (
+        <details className="mt-2 text-2xs">
+          <summary className="cursor-pointer text-dim">{r.boosts.length} boosts</summary>
+          <ul className="mt-1 flex flex-col gap-0.5">{r.boosts.map((b) => <li key={b.name}><span className="font-[600]">{b.name}</span> {b.value}: <span className="text-dim">{b.how}</span></li>)}</ul>
+        </details>
+      )}
+      {r.playbook.length > 0 && <ul className="mt-2 list-disc pl-4 text-2xs text-dim">{r.playbook.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {r.source && <a className="mt-2 block text-2xs underline text-faint" href={r.source} target="_blank" rel="noreferrer">source{r.verifiedAt ? ` (checked ${r.verifiedAt})` : ""}</a>}
+    </div>
+  );
+}
+
 export function Points() {
+  const rules = usePoll<PointsRulesResponse>("points/rules", 60_000);
   const points = usePoll<PointsEntry[]>("points", 15_000);
   const model = usePoll<PointsModelResult[]>("points/model", 15_000);
   const rows = useMemo(() => points.data ?? [], [points.data]);
@@ -265,6 +298,23 @@ export function Points() {
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{model.data.map((m) => <ModelCard key={m.venue} m={m} />)}</div>
           ) : (
             <div className="panel"><LoadState loading={model.loading} error={model.error} empty emptyText="Log at least 4 weeks on a venue to see what drives its points." /></div>
+          )}
+        </section>
+
+        <section aria-label="Known points rules">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h2 className="text-[0.9375rem] font-[620] [font-stretch:85%]">Known rules per venue</h2>
+            <span className="text-2xs text-dim">from docs (verified) or our guesses</span>
+          </div>
+          {rules.data?.advice?.length ? (
+            <div className="panel mb-3 p-3 text-[0.8125rem]">
+              {rules.data.advice.map((a) => <p key={a.accountId}><span className="text-amber">{a.accountId}</span> ({a.venue}): {a.message}</p>)}
+            </div>
+          ) : null}
+          {rules.data?.rules?.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{rules.data.rules.filter((r) => r.status !== "unknown").map((r) => <RulesCard key={r.venue} r={r} />)}</div>
+          ) : (
+            <div className="panel"><LoadState loading={rules.loading} error={rules.error} empty emptyText={rules.data?.note ?? "No rules loaded."} /></div>
           )}
         </section>
 

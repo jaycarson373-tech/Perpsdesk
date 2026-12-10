@@ -4,6 +4,7 @@ import { CONFIG } from "./config.js";
 import type { Desk } from "./engine.js";
 import { TvAlert } from "./fsvo/signals.js";
 import { addPoints, allPoints, fitPointsModel, PointsEntry, toCsv, weekStart } from "./points/points.js";
+import { POINTS_RULES, pointsAdvice } from "./points/rules.js";
 import { FIELDS } from "./settings/schema.js";
 import { LIVE_CONFIRM_PHRASE, SettingsError } from "./settings/store.js";
 import { readAll } from "./store/store.js";
@@ -67,6 +68,9 @@ export function startServer(desk: Desk) {
         const parsed = (Array.isArray(rows) ? rows : [rows]).map((r) => PointsEntry.parse(r));
         parsed.forEach(addPoints);
         return send(res, 200, { added: parsed.length });
+      }
+      if (req.method === "GET" && url.pathname === "/api/points/rules") {
+        return send(res, 200, { rules: POINTS_RULES, advice: pointsAdvice(desk.snapshot().accounts) });
       }
       if (req.method === "GET" && url.pathname === "/api/points/model") {
         const rows = allPoints();

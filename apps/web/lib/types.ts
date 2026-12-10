@@ -151,6 +151,20 @@ export interface FieldDesc {
   step?: number;
   help?: string;
 }
+/** apps/worker/src/points/rules.ts */
+export interface VenuePointsRules {
+  venue: string;
+  program: string;
+  status: "live" | "none" | "unknown";
+  cadence?: string;
+  drivers: { driver: string; weight: "primary" | "secondary"; evidence: "verified" | "guess"; note: string }[];
+  caps: string[];
+  boosts: { name: string; value: string; how: string }[];
+  playbook: string[];
+  source: string;
+  verifiedAt?: string;
+}
+export interface PointsRulesResponse { rules: VenuePointsRules[]; advice: { accountId: string; venue: string; message: string }[]; note?: string }
 export interface PresetInfo { name: string; description?: string; builtIn: boolean; createdAt: number }
 export interface SettingsResponse {
   settings: DeskSettings;
