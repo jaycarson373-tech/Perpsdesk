@@ -83,6 +83,9 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
         if (hi.marketOpen === false || lo.marketOpen === false) flags.push("market closed");
         if (r24 !== undefined && r24 < spreadHourly * 0.5) flags.push("snapshot spike (24h realized much lower)");
         if ((ch && !ch.fillable) || (cl && !cl.fillable)) flags.push("thin book at size");
+        // Listed but dead (e.g. Imperial UMA: no rate in force, OI 0, volume 0). Unknown (undefined) is not dead.
+        const dead = (m: MarketSnapshot) => m.openInterestUsd === 0 && m.volume24hUsd === 0;
+        if (dead(hi) || dead(lo)) flags.push("dead market (no OI, no volume)");
         if (hi.fundingIntervalHours !== lo.fundingIntervalHours) flags.push(`mixed intervals ${hi.fundingIntervalHours}h/${lo.fundingIntervalHours}h`);
         // Same ticker, very different price: almost always two different contracts (redenominated token, 1000x vs 1x,
         // different underlying). Funding on those isn't comparable and the "hedge" isn't one.
@@ -123,7 +126,7 @@ export function scanFundingArb(markets: MarketSnapshot[], opts: ScanOptions | nu
 }
 
 function classify(o: FundingArbOpportunity): FundingArbOpportunity["mode"] {
-  if (!o.fillable || o.flags.includes("market closed") || o.flags.some((f) => f.startsWith("price gap")) || o.basisBps <= -15) return null;
+  if (!o.fillable || o.flags.includes("market closed") || o.flags.some((f) => f.startsWith("dead market")) || o.flags.some((f) => f.startsWith("price gap")) || o.basisBps <= -15) return null;
   if (o.netApr >= CONFIG.fundingArb.minNetApr) return "profit";
   if (o.pointsEligible && o.netApr >= -CONFIG.points.maxCostApr) return "points";
   return null;
