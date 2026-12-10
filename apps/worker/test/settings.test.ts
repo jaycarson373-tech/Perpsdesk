@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { AccountStatus } from "../src/accounts/accounts.js";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "desk-settings-"));
 
@@ -197,5 +198,33 @@ describe("compounding funding carry", () => {
     expect(s.compound).toBe("on");
     expect(s.exitAfterHours).toBeGreaterThan(0);
     expect(s.maxOiSharePct).toBeLessThanOrEqual(0.05);
+  });
+});
+
+describe("FSVO limit orders", () => {
+  type Limit = { fsvoLimit: (a: AccountStatus, symbol: string, delta: number, markPx: number, reducing: boolean, why: string) => Promise<void> };
+  const book = (bid: number, ask: number) => ({ venue: "lighter", symbol: "BTC", bids: [[bid, 10]] as [number, number][], asks: [[ask, 10]] as [number, number][], ts: 0 });
+  it("rests at the touch, fills as maker when the book trades through, crosses after the timeout", async () => {
+    const desk = new eng.Desk([], store);
+    desk.accounts = acc.resolveActive(acc.generateGrid(1, ["lighter"]));
+    const a = { ...desk.accounts[0], strategy: "fsvo" as const, variant: { ...desk.accounts[0].variant, orderStyle: "limit" as const } };
+    const run = (d: { delta: number }) => (desk as unknown as Limit).fsvoLimit(a, "BTC", d.delta, 100, false, "test");
+    desk.books = [book(99.9, 100.1)];
+    await run({ delta: 1 });
+    expect(desk.fsvoOrders.get(`${a.id}:BTC`)).toMatchObject({ side: "buy", px: 99.9 });
+    expect(desk.ledger.position(a.id, "BTC").sizeBase).toBe(0); // nothing crossed
+    desk.books = [book(99.7, 99.85)]; // ask came down through our bid
+    desk.tickCount++;
+    await run({ delta: 1 });
+    expect(desk.ledger.position(a.id, "BTC").sizeBase).toBeCloseTo(1);
+    expect(desk.ledger.book(a.id).makerVolumeUsd).toBeCloseTo(99.9);
+    expect(desk.fsvoOrders.has(`${a.id}:BTC`)).toBe(false);
+
+    // A sell that never fills gets re-pegged each tick, then crosses after the timeout.
+    desk.books = [book(100, 100.2)];
+    await run({ delta: -1 });
+    for (let i = 0; i < 6; i++) { desk.tickCount++; desk.books = [book(100 + i * 0.01, 100.2 + i * 0.01)]; await run({ delta: -1 }); }
+    expect(desk.ledger.position(a.id, "BTC").sizeBase).toBeCloseTo(0);
+    expect(desk.fsvoOrders.has(`${a.id}:BTC`)).toBe(false);
   });
 });

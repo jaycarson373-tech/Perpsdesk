@@ -21,6 +21,9 @@ const fsvoSymbols = () => CONFIG.fsvo.symbols;
 interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number; negSince?: number }
 interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
 
+/** Ticks a FSVO limit order rests (re-pegged to the touch each tick) before it crosses instead. 6 x 5s = 30s. */
+const FSVO_LIMIT_TICKS = Number(process.env.FSVO_LIMIT_TICKS ?? 6);
+
 export class Desk {
   ledger = new Ledger();
   signals = new SignalBook();
@@ -33,6 +36,8 @@ export class Desk {
   fundingPairs: FundingPair[] = [];
   spreadPairs: SpreadPair[] = [];
   quotes = new Map<string, { symbol: string; q: Quotes }>();
+  /** FSVO accounts with orderStyle "limit": one resting post-only order per account+symbol, at the touch. */
+  fsvoOrders = new Map<string, { side: Side; sizeBase: number; px: number; placedTick: number; reducing: boolean }>();
   events: { ts: number; msg: string }[] = [];
   errors: Record<string, string> = {};
   tickCount = 0;
@@ -394,11 +399,48 @@ export class Desk {
         const target = (dir * a.variant.sizeUsd * a.variant.leverage) / fsvoSymbols().length / m.markPx;
         const cur = this.ledger.position(a.id, symbol).sizeBase;
         const delta = target - cur;
-        if (Math.abs(delta) * m.markPx < 5) continue; // ignore dust rebalances
         const reducing = Math.abs(target) < Math.abs(cur) && (target === 0 || Math.sign(target) === Math.sign(cur));
-        await this.market(a.id, a.venue, symbol, delta > 0 ? "buy" : "sell", Math.abs(delta), "fsvo", `FSVO ${tf} -> ${dir > 0 ? "long" : dir < 0 ? "short" : "flat"}`, reducing);
+        const why = `FSVO ${tf} -> ${dir > 0 ? "long" : dir < 0 ? "short" : "flat"}`;
+        if (a.variant.orderStyle !== "limit") {
+          if (Math.abs(delta) * m.markPx < 5) continue; // ignore dust rebalances
+          await this.market(a.id, a.venue, symbol, delta > 0 ? "buy" : "sell", Math.abs(delta), "fsvo", why, reducing);
+          continue;
+        }
+        await this.fsvoLimit(a, symbol, delta, m.markPx, reducing, why);
       }
     }
+  }
+
+  /**
+   * Post-only at the touch instead of crossing: pays the maker fee and earns the half spread, at the cost of sometimes
+   * not getting filled. Paper fill rule matches market making: the resting order fills when the next book trades
+   * through it. Unfilled after FSVO_LIMIT_TICKS, it gives up and crosses, so a signal is never missed entirely.
+   */
+  private async fsvoLimit(a: AccountStatus, symbol: string, delta: number, markPx: number, reducing: boolean, why: string) {
+    const key = `${a.id}:${symbol}`;
+    const book = await this.getBook(a.venue, symbol);
+    const bid = book?.bids[0]?.[0], ask = book?.asks[0]?.[0];
+    const o = this.fsvoOrders.get(key);
+    if (o && book && bid && ask) {
+      const filled = o.side === "buy" ? ask <= o.px : bid >= o.px;
+      if (filled) {
+        this.fsvoOrders.delete(key);
+        const conflict = this.selfTradeConflict(a.id, a.venue, symbol, o.side, o.reducing);
+        const r = conflict ? { ok: false, reason: conflict } : paperMakerFill({ idempotencyKey: randomUUID(), accountId: a.id, venue: a.venue, symbol, side: o.side, sizeBase: o.sizeBase, type: "limit", limitPx: o.px, strategy: "fsvo", reason: `${why} (limit filled)`, reduceOnly: o.reducing }, o.px, this.riskCtx());
+        this.log(r.ok ? `✓ ${a.id} FSVO limit ${o.side} ${symbol} @ ${o.px.toPrecision(6)}` : `✗ ${a.id} FSVO limit fill blocked: ${r.reason}`);
+        return;
+      }
+    }
+    if (Math.abs(delta) * markPx < 5) { this.fsvoOrders.delete(key); return; } // at target: cancel anything resting
+    const side: Side = delta > 0 ? "buy" : "sell";
+    if (o && o.side === side && this.tickCount - o.placedTick >= FSVO_LIMIT_TICKS) {
+      this.fsvoOrders.delete(key);
+      await this.market(a.id, a.venue, symbol, side, Math.abs(delta), "fsvo", `${why} (limit timed out, crossing)`, reducing);
+      return;
+    }
+    if (!bid || !ask) return;
+    // (Re)post at our side of the touch; keep the original placement tick while the side is unchanged.
+    this.fsvoOrders.set(key, { side, sizeBase: Math.abs(delta), px: side === "buy" ? bid : ask, placedTick: o && o.side === side ? o.placedTick : this.tickCount, reducing });
   }
 
   /* ---------------- reporting ---------------- */
