@@ -60,6 +60,8 @@ export function resolveActive(accts: Account[], adapters?: Set<string>): Account
   });
 }
 
+/** Venues where every fill is taker-style (Imperial matches against the Lighter + Hyperliquid books). */
+const NO_MAKER = new Set(["imperial"]);
 const FSVO_VARIANTS = ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h", "confluence"];
 
 /**
@@ -71,9 +73,12 @@ export function generateGrid(wallets: number, venues: string[], capitalUsd = 100
   let i = 0;
   for (let w = 1; w <= wallets; w++) {
     const wallet = `w${String(w).padStart(2, "0")}`;
-    for (const venue of venues) {
-      const slot = i % 10;
-      const strategy = slot < 4 ? "fsvo" : slot < 7 ? "funding_arb" : slot < 8 ? "spread_arb" : "market_making";
+    for (const [vi, venue] of venues.entries()) {
+      // Rotate per venue so every venue runs every strategy (10 wallets -> 4 FSVO, 3 FA, 1 SA, 2 MM per venue).
+      const slot = (w - 1 + vi) % 10;
+      const picked = slot < 4 ? "fsvo" : slot < 7 ? "funding_arb" : slot < 8 ? "spread_arb" : "market_making";
+      // No maker side on these venues (fills are priced off other books), so quoting there is meaningless.
+      const strategy = picked === "market_making" && NO_MAKER.has(venue) ? "spread_arb" : picked;
       const variant: Account["variant"] =
         strategy === "fsvo"
           ? { timeframe: FSVO_VARIANTS[Math.floor(i / 10 * 4 + slot) % FSVO_VARIANTS.length], orderStyle: w % 2 ? "market" : "limit", leverage: 2 + (w % 3), sizeUsd: 50 }

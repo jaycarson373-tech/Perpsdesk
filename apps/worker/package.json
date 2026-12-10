@@ -11,7 +11,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "record": "tsx src/recorder/index.ts",
-    "backtest": "tsx src/backtest/cli.ts"
+    "backtest": "tsx src/backtest/cli.ts",
+    "paper:sample": "tsx src/cli/paperReport.ts sample",
+    "paper:report": "tsx src/cli/paperReport.ts report"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
