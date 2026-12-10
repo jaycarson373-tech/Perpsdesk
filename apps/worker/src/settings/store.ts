@@ -85,6 +85,18 @@ const BUILT_IN: (Omit<Preset, "settings" | "createdAt" | "builtIn"> & { patch: R
       marketMaking: { halfSpreadBps: 3 },
     },
   },
+  {
+    // fsvo-lab results/mm_real_3d.md (3-day mainnet tape, 2026-12-07..10): quoting 2-5 bps from last price lost
+    // ~$390-450 per $1M filled (adverse selection); per-market tuned quotes were ~breakeven out-of-sample but only
+    // ~$32k/day of fills. Taker on REAL costs ~1.9 bps fee + ~0.25 bps half-spread = ~$215 per $1M, i.e. cheaper
+    // volume than quoting. So: wide, small, inventory-skewed quotes; volume comes from taker funding/spread trades.
+    name: "REAL mainnet (tape-tested)",
+    description: "Wide 10 bps quotes with inventory skew (tight quoting lost ~$400/$1M on the REAL tape); REAL volume via taker trades capped at 2.5 bps cost.",
+    patch: {
+      marketMaking: { halfSpreadBps: 10, inventorySkewBps: 10 },
+      points: { farmVenues: ["real"], maxCostBps: 2.5, maxCostApr: 0.1 },
+    },
+  },
 ];
 
 const stripAccounts = ({ accounts: _a, ...rest }: DeskSettings): PresetBody => rest;

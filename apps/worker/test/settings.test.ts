@@ -88,7 +88,7 @@ describe("settings store", () => {
     expect(() => store.deletePreset("Default")).toThrow(/Built-in/);
     expect(() => store.savePreset("conservative")).toThrow(/built-in/);
     store.deletePreset("Wide MM");
-    expect(store.presets().map((p) => p.name)).toEqual(["Default", "Conservative", "Points farming", "Wide MM 2"]);
+    expect(store.presets().map((p) => p.name)).toEqual(["Default", "Conservative", "Points farming", "REAL mainnet (tape-tested)", "Wide MM 2"]);
   });
 });
 
