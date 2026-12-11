@@ -5,7 +5,7 @@
     "venue": "hyperliquid",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
+      "timeframe": "5m",
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
@@ -19,9 +19,9 @@
     "venue": "tradexyz",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
+      "timeframe": "5m",
       "orderStyle": "limit",
-      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -34,9 +34,9 @@
     "venue": "pacifica",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
+      "timeframe": "5m",
       "orderStyle": "limit",
-      "htf": "4h",
+      "htf": "1h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -49,8 +49,10 @@
     "venue": "lighter",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
-      "orderStyle": "market",
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -65,7 +67,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -78,7 +81,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -91,7 +95,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -131,8 +136,9 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 80,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
+      "mmModel": "fixed",
+      "halfSpreadBps": 12,
+      "skewBps": 20,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -144,9 +150,9 @@
     "venue": "txflow",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -159,9 +165,10 @@
     "venue": "phoenix",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
-      "orderStyle": "market",
+      "timeframe": "5m",
+      "orderStyle": "limit",
       "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -174,7 +181,7 @@
     "venue": "arcus",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "15m",
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
@@ -188,9 +195,9 @@
     "venue": "aster",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "15m",
       "orderStyle": "limit",
-      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -205,7 +212,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -218,7 +226,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -231,7 +240,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -258,9 +268,10 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 70,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "fixed",
+      "halfSpreadBps": 25,
+      "skewBps": 20,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -274,8 +285,10 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 80,
-      "halfSpreadBps": 5,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 1,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -287,9 +300,9 @@
     "venue": "hyperliquid",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "15m",
       "orderStyle": "limit",
-      "htf": "4h",
+      "htf": "1h",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -302,8 +315,10 @@
     "venue": "tradexyz",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
-      "orderStyle": "market",
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -316,9 +331,9 @@
     "venue": "pacifica",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -333,7 +348,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -346,7 +362,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -359,7 +376,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -386,9 +404,11 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 60,
-      "halfSpreadBps": 5,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 1,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -412,9 +432,10 @@
     "venue": "risex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
-      "orderStyle": "market",
+      "timeframe": "15m",
+      "orderStyle": "limit",
       "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -427,7 +448,7 @@
     "venue": "txflow",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
+      "timeframe": "30m",
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50
@@ -441,9 +462,9 @@
     "venue": "phoenix",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
+      "timeframe": "30m",
       "orderStyle": "limit",
-      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -456,9 +477,9 @@
     "venue": "arcus",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
+      "timeframe": "30m",
       "orderStyle": "limit",
-      "htf": "4h",
+      "htf": "1h",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -473,7 +494,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -486,7 +508,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -499,7 +522,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -526,8 +550,10 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 60,
-      "halfSpreadBps": 12,
-      "skewBps": 5,
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 2,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -542,9 +568,11 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 70,
-      "halfSpreadBps": 12,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 2,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -555,8 +583,10 @@
     "venue": "popdex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "market",
+      "timeframe": "30m",
+      "orderStyle": "limit",
+      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -569,9 +599,9 @@
     "venue": "hyperliquid",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "30m",
+      "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -584,9 +614,10 @@
     "venue": "tradexyz",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "market",
+      "timeframe": "30m",
+      "orderStyle": "limit",
       "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -601,7 +632,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -614,7 +646,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -627,7 +660,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -654,8 +688,10 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50,
-      "halfSpreadBps": 12,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 1,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -670,9 +706,11 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 60,
-      "halfSpreadBps": 12,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 1,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -683,7 +721,7 @@
     "venue": "imperial",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
+      "timeframe": "1h",
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50
@@ -697,9 +735,9 @@
     "venue": "risex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
+      "timeframe": "1h",
       "orderStyle": "limit",
-      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -712,7 +750,7 @@
     "venue": "txflow",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
+      "timeframe": "1h",
       "orderStyle": "limit",
       "htf": "4h",
       "leverage": 2,
@@ -727,8 +765,10 @@
     "venue": "phoenix",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
-      "orderStyle": "market",
+      "timeframe": "1h",
+      "orderStyle": "limit",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -743,7 +783,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -756,7 +797,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -769,7 +811,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -796,8 +839,10 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50,
-      "halfSpreadBps": 25,
-      "skewBps": 5,
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 2,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -812,9 +857,11 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 60,
-      "halfSpreadBps": 25,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 2,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -825,9 +872,8 @@
     "venue": "nado",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "2h",
+      "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -840,9 +886,9 @@
     "venue": "popdex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -855,8 +901,9 @@
     "venue": "hyperliquid",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
+      "timeframe": "2h",
       "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -871,7 +918,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -884,7 +932,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -897,7 +946,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -924,8 +974,11 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 40,
-      "halfSpreadBps": 25,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 1,
+      "volMult": 1.5,
+      "toxicity": true,
+      "halfSpreadBps": 5,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -940,9 +993,11 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50,
-      "halfSpreadBps": 25,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 1,
+      "volMult": 3,
+      "toxicity": true,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -953,9 +1008,10 @@
     "venue": "real",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
+      "timeframe": "2h",
       "orderStyle": "limit",
-      "htf": "1h",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -968,9 +1024,8 @@
     "venue": "imperial",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
+      "timeframe": "confluence",
       "orderStyle": "limit",
-      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -983,8 +1038,9 @@
     "venue": "risex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
-      "orderStyle": "market",
+      "timeframe": "confluence",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -997,9 +1053,8 @@
     "venue": "txflow",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "5m",
+      "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1014,7 +1069,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1027,7 +1083,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1040,7 +1097,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1067,8 +1125,9 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 40,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
+      "mmModel": "fixed",
+      "halfSpreadBps": 12,
+      "skewBps": 20,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -1083,9 +1142,10 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "fixed",
+      "halfSpreadBps": 25,
+      "skewBps": 20,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1096,9 +1156,9 @@
     "venue": "ondo",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1111,8 +1171,9 @@
     "venue": "nado",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "45m",
+      "timeframe": "5m",
       "orderStyle": "limit",
+      "htf": "1h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1125,9 +1186,10 @@
     "venue": "popdex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "45m",
+      "timeframe": "5m",
       "orderStyle": "limit",
       "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1142,7 +1204,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1155,7 +1218,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1168,7 +1232,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1195,8 +1260,10 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 80,
-      "halfSpreadBps": 5,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 1,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -1211,9 +1278,11 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 40,
-      "halfSpreadBps": 5,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 1,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1224,7 +1293,7 @@
     "venue": "backpack",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "45m",
+      "timeframe": "5m",
       "orderStyle": "limit",
       "htf": "4h",
       "leverage": 4,
@@ -1239,8 +1308,10 @@
     "venue": "real",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "45m",
-      "orderStyle": "market",
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -1253,9 +1324,8 @@
     "venue": "imperial",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "45m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "15m",
+      "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -1268,9 +1338,9 @@
     "venue": "risex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "45m",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -1285,7 +1355,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1298,7 +1369,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1311,7 +1383,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1338,8 +1411,10 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 80,
-      "halfSpreadBps": 12,
-      "skewBps": 5,
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 2,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -1354,9 +1429,11 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 40,
-      "halfSpreadBps": 12,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 2,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1367,8 +1444,9 @@
     "venue": "lighterrh",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1h",
+      "timeframe": "15m",
       "orderStyle": "limit",
+      "htf": "1h",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -1381,9 +1459,10 @@
     "venue": "ondo",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1h",
+      "timeframe": "15m",
       "orderStyle": "limit",
-      "htf": "4h",
+      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -1396,8 +1475,9 @@
     "venue": "nado",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1h",
-      "orderStyle": "market",
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -1410,9 +1490,10 @@
     "venue": "popdex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1h",
-      "orderStyle": "market",
+      "timeframe": "15m",
+      "orderStyle": "limit",
       "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -1427,7 +1508,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1440,7 +1522,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1467,8 +1550,10 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 70,
-      "halfSpreadBps": 12,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 1,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -1483,9 +1568,11 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 80,
-      "halfSpreadBps": 12,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 1,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1496,7 +1583,7 @@
     "venue": "paradex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "2h",
+      "timeframe": "30m",
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50
@@ -1510,9 +1597,9 @@
     "venue": "backpack",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "2h",
+      "timeframe": "30m",
       "orderStyle": "limit",
-      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -1525,8 +1612,9 @@
     "venue": "real",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "2h",
-      "orderStyle": "market",
+      "timeframe": "30m",
+      "orderStyle": "limit",
+      "htf": "1h",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -1539,9 +1627,10 @@
     "venue": "imperial",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "2h",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "30m",
+      "orderStyle": "limit",
+      "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -1556,7 +1645,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1569,7 +1659,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1582,7 +1673,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1609,8 +1701,10 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 70,
-      "halfSpreadBps": 25,
-      "skewBps": 5,
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 2,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -1625,9 +1719,11 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 80,
-      "halfSpreadBps": 25,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 2,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1638,8 +1734,9 @@
     "venue": "grvt",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3h",
+      "timeframe": "30m",
       "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -1652,9 +1749,10 @@
     "venue": "lighterrh",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3h",
+      "timeframe": "30m",
       "orderStyle": "limit",
       "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -1667,8 +1765,8 @@
     "venue": "ondo",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3h",
-      "orderStyle": "market",
+      "timeframe": "1h",
+      "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -1681,9 +1779,9 @@
     "venue": "nado",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3h",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "1h",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -1698,7 +1796,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1711,7 +1810,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1738,8 +1838,11 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 60,
-      "halfSpreadBps": 25,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 1,
+      "volMult": 1.5,
+      "toxicity": true,
+      "halfSpreadBps": 5,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -1754,9 +1857,11 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 70,
-      "halfSpreadBps": 25,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 1,
+      "volMult": 3,
+      "toxicity": true,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1767,8 +1872,9 @@
     "venue": "extended",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "4h",
+      "timeframe": "1h",
       "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1781,8 +1887,10 @@
     "venue": "paradex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "4h",
-      "orderStyle": "market",
+      "timeframe": "1h",
+      "orderStyle": "limit",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1795,7 +1903,7 @@
     "venue": "backpack",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "confluence",
+      "timeframe": "2h",
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
@@ -1809,8 +1917,9 @@
     "venue": "real",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "confluence",
-      "orderStyle": "market",
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1825,7 +1934,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1838,7 +1948,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1851,7 +1962,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1878,8 +1990,9 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 60,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
+      "mmModel": "fixed",
+      "halfSpreadBps": 12,
+      "skewBps": 20,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -1894,9 +2007,10 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 70,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "fixed",
+      "halfSpreadBps": 25,
+      "skewBps": 20,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1907,8 +2021,9 @@
     "venue": "edgex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
+      "timeframe": "2h",
       "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1921,9 +2036,10 @@
     "venue": "grvt",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
+      "timeframe": "2h",
       "orderStyle": "limit",
-      "htf": "1h",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1936,9 +2052,8 @@
     "venue": "lighterrh",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
+      "timeframe": "confluence",
       "orderStyle": "limit",
-      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1951,8 +2066,9 @@
     "venue": "ondo",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
-      "orderStyle": "market",
+      "timeframe": "confluence",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -1967,7 +2083,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -1980,7 +2097,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2007,8 +2125,10 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50,
-      "halfSpreadBps": 5,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 1,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -2023,9 +2143,11 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 60,
-      "halfSpreadBps": 5,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 1,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2036,9 +2158,8 @@
     "venue": "lighter",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "5m",
+      "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -2051,9 +2172,9 @@
     "venue": "extended",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "1m",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -2066,8 +2187,9 @@
     "venue": "paradex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "5m",
       "orderStyle": "limit",
+      "htf": "1h",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -2080,9 +2202,10 @@
     "venue": "backpack",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "5m",
       "orderStyle": "limit",
       "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -2097,7 +2220,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2110,7 +2234,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2123,7 +2248,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2150,8 +2276,10 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 50,
-      "halfSpreadBps": 12,
-      "skewBps": 5,
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 2,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -2166,9 +2294,11 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 60,
-      "halfSpreadBps": 12,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 0.5,
+      "volMult": 2,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2179,7 +2309,7 @@
     "venue": "aster",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
+      "timeframe": "5m",
       "orderStyle": "limit",
       "htf": "4h",
       "leverage": 4,
@@ -2194,8 +2324,10 @@
     "venue": "edgex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
-      "orderStyle": "market",
+      "timeframe": "5m",
+      "orderStyle": "limit",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -2208,9 +2340,8 @@
     "venue": "grvt",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "15m",
+      "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -2223,9 +2354,9 @@
     "venue": "lighterrh",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "3m",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 4,
       "sizeUsd": 50
     },
@@ -2240,7 +2371,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2253,7 +2385,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2266,7 +2399,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 80
+      "sizeUsd": 80,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2280,8 +2414,10 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 40,
-      "halfSpreadBps": 12,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 1,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -2296,9 +2432,11 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50,
-      "halfSpreadBps": 12,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 1,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2309,8 +2447,9 @@
     "venue": "pacifica",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
+      "timeframe": "15m",
       "orderStyle": "limit",
+      "htf": "1h",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -2323,9 +2462,10 @@
     "venue": "lighter",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
+      "timeframe": "15m",
       "orderStyle": "limit",
       "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -2338,7 +2478,7 @@
     "venue": "extended",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
+      "timeframe": "15m",
       "orderStyle": "limit",
       "htf": "4h",
       "leverage": 2,
@@ -2353,8 +2493,10 @@
     "venue": "paradex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "market",
+      "timeframe": "15m",
+      "orderStyle": "limit",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -2369,7 +2511,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2382,7 +2525,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2395,7 +2539,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2422,8 +2567,10 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 40,
-      "halfSpreadBps": 25,
-      "skewBps": 5,
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 2,
+      "toxicity": true,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -2438,9 +2585,11 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 50,
-      "halfSpreadBps": 25,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 2,
+      "volMult": 2,
+      "toxicity": false,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2451,9 +2600,8 @@
     "venue": "arcus",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "30m",
+      "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -2466,9 +2614,9 @@
     "venue": "aster",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "5m",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "30m",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -2481,8 +2629,9 @@
     "venue": "edgex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
+      "timeframe": "30m",
       "orderStyle": "limit",
+      "htf": "1h",
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -2495,9 +2644,10 @@
     "venue": "grvt",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
+      "timeframe": "30m",
       "orderStyle": "limit",
       "htf": "1h",
+      "stopPct": 1.5,
       "leverage": 2,
       "sizeUsd": 50
     },
@@ -2512,7 +2662,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2525,7 +2676,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2538,7 +2690,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 70
+      "sizeUsd": 70,
+      "entry": "maker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2565,8 +2718,11 @@
       "orderStyle": "limit",
       "leverage": 2,
       "sizeUsd": 40,
-      "halfSpreadBps": 25,
-      "skewBps": 20,
+      "mmModel": "as",
+      "gamma": 1,
+      "volMult": 1.5,
+      "toxicity": true,
+      "halfSpreadBps": 5,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -2578,7 +2734,7 @@
     "venue": "tradexyz",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
+      "timeframe": "30m",
       "orderStyle": "limit",
       "htf": "4h",
       "leverage": 3,
@@ -2593,8 +2749,10 @@
     "venue": "pacifica",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
-      "orderStyle": "market",
+      "timeframe": "30m",
+      "orderStyle": "limit",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -2607,9 +2765,8 @@
     "venue": "lighter",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
-      "orderStyle": "market",
-      "htf": "1h",
+      "timeframe": "1h",
+      "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -2622,9 +2779,9 @@
     "venue": "extended",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "15m",
-      "orderStyle": "market",
-      "htf": "4h",
+      "timeframe": "1h",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -2639,7 +2796,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2652,7 +2810,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 4,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2665,7 +2824,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2692,9 +2852,11 @@
       "orderStyle": "limit",
       "leverage": 3,
       "sizeUsd": 80,
-      "halfSpreadBps": 25,
-      "skewBps": 20,
-      "biasBps": 6
+      "mmModel": "as",
+      "gamma": 1,
+      "volMult": 3,
+      "toxicity": true,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2708,8 +2870,9 @@
       "orderStyle": "limit",
       "leverage": 4,
       "sizeUsd": 40,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
+      "mmModel": "fixed",
+      "halfSpreadBps": 12,
+      "skewBps": 20,
       "biasBps": 0
     },
     "capitalUsd": 150,
@@ -2721,8 +2884,9 @@
     "venue": "phoenix",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
+      "timeframe": "1h",
       "orderStyle": "limit",
+      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -2735,9 +2899,10 @@
     "venue": "arcus",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
+      "timeframe": "1h",
       "orderStyle": "limit",
-      "htf": "1h",
+      "htf": "4h",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -2750,9 +2915,8 @@
     "venue": "aster",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
+      "timeframe": "2h",
       "orderStyle": "limit",
-      "htf": "4h",
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -2765,8 +2929,9 @@
     "venue": "edgex",
     "strategy": "fsvo",
     "variant": {
-      "timeframe": "30m",
-      "orderStyle": "market",
+      "timeframe": "2h",
+      "orderStyle": "limit",
+      "stopPct": 1.5,
       "leverage": 3,
       "sizeUsd": 50
     },
@@ -2781,7 +2946,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 5,
-      "sizeUsd": 40
+      "sizeUsd": 40,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2794,7 +2960,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 2,
-      "sizeUsd": 50
+      "sizeUsd": 50,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2807,7 +2974,8 @@
     "variant": {
       "orderStyle": "market",
       "leverage": 3,
-      "sizeUsd": 60
+      "sizeUsd": 60,
+      "entry": "taker"
     },
     "capitalUsd": 150,
     "enabled": true
@@ -2834,9 +3002,10 @@
       "orderStyle": "limit",
       "leverage": 5,
       "sizeUsd": 80,
-      "halfSpreadBps": 5,
-      "skewBps": 5,
-      "biasBps": 6
+      "mmModel": "fixed",
+      "halfSpreadBps": 25,
+      "skewBps": 20,
+      "biasBps": 0
     },
     "capitalUsd": 150,
     "enabled": true
