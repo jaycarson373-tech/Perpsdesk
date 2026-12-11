@@ -69,8 +69,9 @@ export const VENUES: Record<VenueId, VenueConfig> = {
   // QFEX, checked 2026-12-11 (docs.qfex.com/qfex/fees.md): promo tier for life on 21 products for any account that has
   // deposited = 0 maker / 1.5 bp taker on equities (0.6 bp indices). The adapter lists only those 21 by default.
   qfex: { id: "qfex", enabled: true, takerFee: 0.00015, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_QFEX, 10) },
-  // Entropy, HIP-3 dex "io" (docs.entropy.io exchange-fees): growth mode 0.3 bp maker / 0.9 bp taker through the API.
-  entropy: { id: "entropy", enabled: true, takerFee: 0.00009, makerFee: 0.00003, maxAccountsConfirmed: num(process.env.MAX_ACCTS_ENTROPY, 10) },
+  // Entropy, HIP-3 dex "io": docs say growth mode 0.3 bp maker / 0.9 bp taker; Atoma's live preset lists 0.86 / 0.7 bp.
+  // We use the higher of each so cost estimates stay conservative.
+  entropy: { id: "entropy", enabled: true, takerFee: 0.00009, makerFee: 0.00007, maxAccountsConfirmed: num(process.env.MAX_ACCTS_ENTROPY, 10) },
 };
 
 export const CONFIG = {
