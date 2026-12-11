@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { variantLabel } from "../accounts/accounts.js";
 
 /**
  * Paper forward-test scorecard. Two modes:
@@ -14,7 +15,7 @@ const mode = process.argv[2];
 const out = arg("out", "data/paper.jsonl")!;
 
 interface Acc {
-  id: string; venue: string; strategy: string; variant: { timeframe?: string; orderStyle?: string; leverage?: number; halfSpreadBps?: number };
+  id: string; venue: string; strategy: string; variant: { timeframe?: string; orderStyle?: "market" | "limit"; leverage?: number; halfSpreadBps?: number; skewBps?: number; biasBps?: number; htf?: string };
   capitalUsd: number; equityUsd: number; feesUsd: number; fundingUsd: number; volumeUsd: number; makerVolumeUsd: number; notionalUsd: number; active: boolean;
 }
 interface Row { ts: number; accounts: Pick<Acc, "id" | "venue" | "strategy" | "variant" | "capitalUsd" | "equityUsd" | "feesUsd" | "fundingUsd" | "volumeUsd" | "makerVolumeUsd" | "notionalUsd">[] }
@@ -53,9 +54,15 @@ function report() {
   }
   const f0 = new Map(first.accounts.map((a) => [a.id, a]));
   type G = { n: number; cap: number; pnl: number; fees: number; funding: number; vol: number; maker: number; oiH: number };
-  const strat = (a: Row["accounts"][number]) =>
-    a.strategy === "fsvo" ? `fsvo ${a.variant.timeframe ?? ""}` : a.strategy === "market_making" && a.variant.halfSpreadBps ? `market_making ${a.variant.halfSpreadBps}bp` : a.strategy;
-  const by = { strategy: new Map<string, G>(), venue: new Map<string, G>(), detail: new Map<string, G>() };
+  const strat = (a: Row["accounts"][number]) => variantLabel(a);
+  // Roll-ups by one knob at a time, so "is limit better than market?" has an answer even with few accounts per setup.
+  const knobs = (a: Row["accounts"][number]): string[] => {
+    const v = a.variant;
+    if (a.strategy === "fsvo") return [`fsvo tf ${v.timeframe ?? "confluence"}`, `fsvo ${v.orderStyle ?? "market"} orders`, `fsvo ${v.htf ? `+${v.htf} filter` : "no filter"}`];
+    if (a.strategy === "market_making") return [`mm spread ${v.halfSpreadBps ?? "default"}bp`, `mm skew ${v.skewBps ?? "default"}`, `mm bias ${v.biasBps ?? "default"}`];
+    return [a.strategy];
+  };
+  const by = { knob: new Map<string, G>(), strategy: new Map<string, G>(), venue: new Map<string, G>(), detail: new Map<string, G>() };
   const add = (m: Map<string, G>, key: string, d: G) => {
     const g = m.get(key) ?? { n: 0, cap: 0, pnl: 0, fees: 0, funding: 0, vol: 0, maker: 0, oiH: 0 };
     for (const k of Object.keys(d) as (keyof G)[]) g[k] += d[k];
@@ -67,6 +74,7 @@ function report() {
     const d: G = { n: 1, cap: a.capitalUsd, pnl: a.equityUsd - b.equityUsd, fees: a.feesUsd - b.feesUsd, funding: a.fundingUsd - b.fundingUsd,
       vol: a.volumeUsd - b.volumeUsd, maker: a.makerVolumeUsd - b.makerVolumeUsd, oiH: oiH.get(a.id) ?? 0 };
     add(by.strategy, strat(a), d);
+    for (const k of knobs(a)) add(by.knob, k, d);
     add(by.venue, a.venue, d);
     add(by.detail, `${strat(a)} @ ${a.venue}`, d);
   }
@@ -86,7 +94,8 @@ function report() {
     "",
     "APR annualizes PnL (after fees + funding) on the group's capital; short windows exaggerate it. Cost = -PnL: negative = made money.",
     "",
-    ...table("By strategy", by.strategy),
+    ...table("By knob (one setting at a time)", by.knob),
+    ...table("By setup", by.strategy),
     ...table("By venue", by.venue),
     ...table("Strategy @ venue", by.detail),
   ];

@@ -13,7 +13,7 @@ import { execCost, type ExecCost } from "./strategies/execCost.js";
 import { actionableFundingArb, scanFundingArb, type FundingArbOpportunity } from "./strategies/fundingArb.js";
 import { FundingHistory } from "./strategies/fundingHistory.js";
 import { computeQuotes, defaultMMParams, simulateFills, type Quotes } from "./strategies/marketMaker.js";
-import { actionableSpreadArb, scanSpreadArb, type SpreadArbOpportunity } from "./strategies/spreadArb.js";
+import { actionableSpreadArb, BasisHistory, scanSpreadArb, type SpreadArbOpportunity } from "./strategies/spreadArb.js";
 import type { MarketSnapshot, OrderBook, OrderIntent, Side, VenueAdapter } from "./types.js";
 
 const fsvoSymbols = () => CONFIG.fsvo.symbols;
@@ -36,6 +36,7 @@ export class Desk {
   fundingPairs: FundingPair[] = [];
   spreadPairs: SpreadPair[] = [];
   quotes = new Map<string, { symbol: string; q: Quotes }>();
+  basis = new BasisHistory();
   /** FSVO accounts with orderStyle "limit": one resting post-only order per account+symbol, at the touch. */
   fsvoOrders = new Map<string, { side: Side; sizeBase: number; px: number; placedTick: number; reducing: boolean }>();
   events: { ts: number; msg: string }[] = [];
@@ -211,7 +212,8 @@ export class Desk {
     const legUsd = CONFIG.fundingArb.legNotionalUsd;
     for (const b of this.books) { const c = execCost(b, legUsd); if (c) costs.set(`${b.venue}:${b.symbol}`, c); }
     this.fundingOpps = scanFundingArb(this.markets, { history: this.fundingHistory, costs });
-    this.spreadOpps = scanSpreadArb(this.books);
+    this.basis.record(this.books);
+    this.spreadOpps = scanSpreadArb(this.books, { basis: this.basis, markets: this.markets });
 
     // 4. Funding accrual on open positions
     const hours = CONFIG.loopMs / 3_600_000;
@@ -328,12 +330,15 @@ export class Desk {
       const b = this.bookOf(p.buyVenue, p.symbol), s = this.bookOf(p.sellVenue, p.symbol);
       if (!b || !s) continue;
       const midB = (b.bids[0][0] + b.asks[0][0]) / 2, midS = (s.bids[0][0] + s.asks[0][0]) / 2;
-      const convergedBps = ((midS - midB) / midB) * 1e4;
-      if (convergedBps <= CONFIG.spreadArb.closeAtBps || Date.now() - p.openedAt > CONFIG.spreadArb.maxHoldMinutes * 60_000) {
+      // Converged = back to this pair's NORMAL gap (not to zero: many venue pairs sit a steady few bps apart).
+      const excessBps = ((midS - midB) / midB) * 1e4 - (this.basis.normal(p.symbol, p.buyVenue, p.sellVenue) ?? 0);
+      const timedOut = Date.now() - p.openedAt > CONFIG.spreadArb.maxHoldMinutes * 60_000;
+      if (excessBps <= CONFIG.spreadArb.closeAtBps || timedOut) {
+        const why = timedOut ? `close: timed out (${excessBps.toFixed(1)} bps excess left)` : "close: converged to normal gap";
         const bz = Math.abs(this.ledger.position(p.buyAcct, p.symbol).sizeBase);
         const sz = Math.abs(this.ledger.position(p.sellAcct, p.symbol).sizeBase);
-        if (bz) await this.market(p.buyAcct, p.buyVenue, p.symbol, "sell", bz, "spread_arb", "close: converged", true);
-        if (sz) await this.market(p.sellAcct, p.sellVenue, p.symbol, "buy", sz, "spread_arb", "close: converged", true);
+        if (bz) await this.market(p.buyAcct, p.buyVenue, p.symbol, "sell", bz, "spread_arb", why, true);
+        if (sz) await this.market(p.sellAcct, p.sellVenue, p.symbol, "buy", sz, "spread_arb", why, true);
         this.spreadPairs = this.spreadPairs.filter((x) => x !== p);
       }
     }
@@ -376,6 +381,8 @@ export class Desk {
       const quoteSize = (a.variant.sizeUsd / 4) / mid;
       const p = defaultMMParams(quoteSize, (a.variant.sizeUsd * a.variant.leverage) / mid);
       if (a.variant.halfSpreadBps) p.halfSpreadBps = a.variant.halfSpreadBps;
+      if (a.variant.skewBps !== undefined) p.inventorySkewBps = a.variant.skewBps;
+      if (a.variant.biasBps !== undefined) p.fsvoBiasBps = a.variant.biasBps;
       const q = computeQuotes(book, this.ledger.position(a.id, symbol).sizeBase, p, this.signals.confluence(symbol).score);
       if (q) this.quotes.set(a.id, { symbol, q });
     }
@@ -395,6 +402,12 @@ export class Desk {
         } else {
           const s = this.signals.get(symbol, tf as Timeframe);
           dir = s ? (s.signal === "long" ? 1 : s.signal === "short" ? -1 : 0) : 0;
+        }
+        // Higher-timeframe filter: only hold while the bigger trend agrees, flat otherwise.
+        if (dir !== 0 && a.variant.htf) {
+          const h = this.signals.get(symbol, a.variant.htf as Timeframe);
+          const hd = h ? (h.signal === "long" ? 1 : h.signal === "short" ? -1 : 0) : 0;
+          if (hd !== dir) dir = 0;
         }
         const target = (dir * a.variant.sizeUsd * a.variant.leverage) / fsvoSymbols().length / m.markPx;
         const cur = this.ledger.position(a.id, symbol).sizeBase;

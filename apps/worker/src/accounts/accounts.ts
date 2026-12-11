@@ -17,6 +17,12 @@ export const Account = z.object({
     sizeUsd: z.number().default(50),
     /** market_making: per-account half spread, so the paper grid can test several against each other. */
     halfSpreadBps: z.number().positive().optional(),
+    /** market_making: lean quotes against inventory by up to this many bps (overrides the global setting). */
+    skewBps: z.number().min(0).optional(),
+    /** market_making: shift quotes toward the FSVZO trend by up to this many bps at full confluence. */
+    biasBps: z.number().min(0).optional(),
+    /** fsvo: only hold a position while this higher timeframe's signal agrees; flat otherwise. */
+    htf: z.string().optional(),
     note: z.string().optional(),
   }),
   capitalUsd: z.number().default(100),
@@ -67,6 +73,25 @@ const NO_MAKER = new Set(["imperial"]);
 /** Half spreads the grid's market makers are split across. The REAL tape study had 2-5bp losing to adverse selection. */
 const MM_SPREADS = [5, 12, 25];
 const FSVO_VARIANTS = ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h", "confluence"];
+const TF_ORDER = ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h"];
+
+/** Every distinct FSVO setup the grid tests: timeframe x order style x higher-timeframe trend filter. */
+export const FSVO_COMBOS: { timeframe: string; orderStyle: "market" | "limit"; htf?: string }[] = FSVO_VARIANTS.flatMap((timeframe) =>
+  (["limit", "market"] as const).flatMap((orderStyle) =>
+    [undefined, "1h", "4h"]
+      .filter((htf) => htf === undefined || (timeframe !== "confluence" && TF_ORDER.indexOf(htf) > TF_ORDER.indexOf(timeframe)))
+      .map((htf) => ({ timeframe, orderStyle, htf }))));
+
+/** Every distinct market-making setup: half spread x inventory skew x trend bias. */
+export const MM_COMBOS = MM_SPREADS.flatMap((halfSpreadBps) => [5, 20].flatMap((skewBps) => [0, 6].map((biasBps) => ({ halfSpreadBps, skewBps, biasBps }))));
+
+/** Short label for scorecards: what makes this account's setup different. */
+export function variantLabel(a: { strategy: string; variant: Partial<Account["variant"]> }): string {
+  const v = a.variant;
+  if (a.strategy === "fsvo") return `fsvo ${v.timeframe ?? "confluence"} ${v.orderStyle}${v.htf ? ` +${v.htf} filter` : ""}`;
+  if (a.strategy === "market_making") return `mm ${v.halfSpreadBps ?? "default"}bp${v.skewBps !== undefined ? ` skew${v.skewBps}` : ""}${v.biasBps !== undefined ? ` bias${v.biasBps}` : ""}`;
+  return a.strategy;
+}
 
 /**
  * Builds the wallets x venues grid. ~40% FSVO (cycling timeframes, alternating market/limit),
@@ -74,7 +99,7 @@ const FSVO_VARIANTS = ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", 
  */
 export function generateGrid(wallets: number, venues: string[], capitalUsd = 100): Account[] {
   const out: Account[] = [];
-  let i = 0;
+  let i = 0, nf = 0, nm = 0;
   for (let w = 1; w <= wallets; w++) {
     const wallet = `w${String(w).padStart(2, "0")}`;
     for (const [vi, venue] of venues.entries()) {
@@ -84,10 +109,11 @@ export function generateGrid(wallets: number, venues: string[], capitalUsd = 100
       // No maker side on these venues (fills are priced off other books), so quoting there is meaningless.
       const strategy = picked === "market_making" && NO_MAKER.has(venue) ? "spread_arb" : picked;
       const variant: Account["variant"] =
+        // Each FSVO / MM account takes the next distinct setup, so the grid covers every combination before repeating.
         strategy === "fsvo"
-          ? { timeframe: FSVO_VARIANTS[Math.floor(i / 10 * 4 + slot) % FSVO_VARIANTS.length], orderStyle: w % 2 ? "market" : "limit", leverage: 2 + (w % 3), sizeUsd: 50 }
+          ? { ...FSVO_COMBOS[nf++ % FSVO_COMBOS.length], leverage: 2 + (w % 3), sizeUsd: 50 }
           : strategy === "market_making"
-            ? { orderStyle: "limit", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10, halfSpreadBps: MM_SPREADS[(slot - 8 + vi) % MM_SPREADS.length] }
+            ? { orderStyle: "limit", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10, ...MM_COMBOS[nm++ % MM_COMBOS.length] }
             : { orderStyle: "market", leverage: 2 + (i % 4), sizeUsd: 40 + (i % 5) * 10 };
       out.push({ id: `${wallet}-${venue}`, wallet, venue, strategy, variant, capitalUsd, enabled: true });
       i++;

@@ -63,7 +63,25 @@ describe("spread arb", () => {
     expect(o.buyVenue).toBe("lighter");
     expect(o.sellVenue).toBe("hyperliquid");
     expect(o.grossBps).toBeCloseTo(33.33, 1);
-    expect(o.netBps).toBeCloseTo(33.33 - 4.5, 1);
+    // fees both ways on both legs (2 x 4.5bp) and the half spreads paid again on exit (~1.67 + ~1.66bp)
+    expect(o.feeBps).toBeCloseTo(9, 6);
+    expect(o.netBps).toBeCloseTo(33.33 - 9 - 3.33, 1);
+  });
+  it("only trades the excess over a venue pair's normal gap", async () => {
+    const { BasisHistory } = await import("../src/strategies/spreadArb.js");
+    const h = new BasisHistory();
+    const t0 = Date.now() - 3_600_000;
+    // Hyperliquid normally sits ~30bp over Lighter (structural, e.g. different oracle): that's not an arb.
+    for (let i = 0; i < 60; i++) h.record([book("lighter", 2999.5, 3000.5), book("hyperliquid", 3008.5, 3009.5)], t0 + i * 60_000);
+    const [same] = scanSpreadArb([book("lighter", 2999.5, 3000.5), book("hyperliquid", 3008.5, 3009.5)], { basis: h });
+    expect(same.normalBps).toBeCloseTo(30, 0);
+    expect(same.mode).toBeNull();
+    // Now it blows out to ~80bp: ~50bp of that is excess and worth trading.
+    const [wide] = scanSpreadArb([book("lighter", 2999.5, 3000.5), book("hyperliquid", 3024.5, 3025.5)], { basis: h });
+    expect(wide.excessBps).toBeGreaterThan(45);
+    expect(wide.mode).toBe("profit");
+    // No history for a pair = no trade (we can't tell structural from transient).
+    expect(scanSpreadArb([book("lighter", 2999, 3000), book("hyperliquid", 3010, 3011)], { basis: new BasisHistory() })[0].mode).toBeNull();
   });
 });
 
