@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { CONFIG, VENUES } from "../config.js";
 import { MODES } from "../settings/schema.js";
+import { FSVO_PICKS, type FsvoPick } from "./fsvoPicks.js";
 
 export const Account = z.object({
   id: z.string(), // e.g. "w03-pacifica"
@@ -35,6 +36,22 @@ export const Account = z.object({
     entry: z.enum(["maker", "taker"]).optional(),
     /** fsvo: only hold a position while this higher timeframe's signal agrees; flat otherwise. */
     htf: z.string().optional(),
+    /** fsvo (grid100): per-account indicator settings. Set = this account computes its own signal (fsvo/specSignals.ts). */
+    colour: z.enum(["dot", "line"]).optional(),
+    fsvoLength: z.number().int().positive().optional(),
+    harmonics: z.number().int().positive().optional(),
+    /** fsvo: a new direction must hold this many closed bars before acting. */
+    confirm: z.number().int().positive().optional(),
+    /** fsvo: shorts mean flat. */
+    longOnly: z.boolean().optional(),
+    /** funding_arb: this account only takes pairs at or above this net APR (0.2 = 20%). */
+    minNetApr: z.number().optional(),
+    /** funding_arb: exit once the spread has been against us this many hours (and the pair no longer qualifies). */
+    exitAfterHours: z.number().positive().optional(),
+    /** spread_arb: this account only takes gaps at or above this many bps net (negative = points mode, pays to farm). */
+    minNetBps: z.number().optional(),
+    /** spread_arb: close after this many minutes even if the gap hasn't converged. */
+    maxHoldMin: z.number().positive().optional(),
     note: z.string().optional(),
   }),
   capitalUsd: z.number().default(100),
@@ -112,12 +129,70 @@ export const MM_COMBOS: { mmModel: "fixed" | "as"; halfSpreadBps?: number; skewB
 /** Short label for scorecards: what makes this account's setup different. */
 export function variantLabel(a: { strategy: string; variant: Partial<Account["variant"]> }): string {
   const v = a.variant;
+  if (a.strategy === "fsvo" && v.colour)
+    return `fsvo ${v.timeframe}${v.htf ? ` while ${v.htf}` : ""} ${v.colour} L${v.fsvoLength ?? 14}/H${v.harmonics ?? 4}${v.stopPct ? ` stop${v.stopPct}%` : ""}${(v.confirm ?? 1) > 1 ? ` confirm${v.confirm}` : ""}${v.longOnly ? " long-only" : ""}`;
+  if (a.strategy === "funding_arb" && v.minNetApr !== undefined)
+    return `funding_arb ${v.entry ?? "taker"} min${Math.round(v.minNetApr * 100)}% exit${v.exitAfterHours ?? 6}h lev${v.leverage}`;
+  if (a.strategy === "spread_arb" && v.minNetBps !== undefined) return `spread_arb min${v.minNetBps}bp hold${v.maxHoldMin ?? 60}m`;
   if (a.strategy === "fsvo") return `fsvo ${v.timeframe ?? "confluence"} ${v.orderStyle}${v.htf ? ` +${v.htf} filter` : ""}${v.stopPct ? ` stop${v.stopPct}%` : ""}`;
   if (a.strategy === "market_making" && v.mmModel === "as")
     return `mm as g${v.gamma ?? 1} v${v.volMult ?? 1.5}${v.toxicity === false ? "" : " tox"}${v.halfSpreadBps ? ` floor${v.halfSpreadBps}` : ""}`;
   if (a.strategy === "funding_arb") return `funding_arb ${v.entry ?? "taker"}`;
   if (a.strategy === "market_making") return `mm ${v.halfSpreadBps ?? "default"}bp${v.skewBps !== undefined ? ` skew${v.skewBps}` : ""}${v.biasBps !== undefined ? ` bias${v.biasBps}` : ""}`;
   return a.strategy;
+}
+
+/** Jay's priority venues with adapters (Variational has none yet): one account per wallet on each. */
+export const GRID100_VENUES = ["imperial", "real", "pacifica", "txflow", "lighter", "hyperliquid", "nado", "risex", "popdex", "extended"];
+
+/** 21 funding-arb setups: entry style x minimum net APR x how long we sit through a flipped spread, plus leverage. */
+const FA100: Partial<Account["variant"]>[] = [
+  ...(["maker", "taker"] as const).flatMap((entry) => [0.1, 0.2, 0.4, 0.8].flatMap((minNetApr) => [6, 24].map((exitAfterHours) => ({ entry, minNetApr, exitAfterHours, leverage: 3 })))),
+  { entry: "maker", minNetApr: 0.2, exitAfterHours: 12, leverage: 2 },
+  { entry: "maker", minNetApr: 0.2, exitAfterHours: 12, leverage: 5 },
+  { entry: "taker", minNetApr: 0.2, exitAfterHours: 12, leverage: 2 },
+  { entry: "taker", minNetApr: 0.2, exitAfterHours: 12, leverage: 5 },
+  { entry: "maker", minNetApr: 0.05, exitAfterHours: 48, leverage: 3 },
+];
+/** 11 spread-arb setups: minimum net gap (negative = points mode) x max hold. */
+const SA100: Partial<Account["variant"]>[] = [
+  ...[-5, 0, 3, 6, 10].flatMap((minNetBps) => [30, 120].map((maxHoldMin) => ({ minNetBps, maxHoldMin }))),
+  { minNetBps: 15, maxHoldMin: 240 },
+];
+/** 18 market makers: the 12 from run v4 plus 6 wider / slower "as" setups. */
+const MM100 = [
+  ...MM_COMBOS,
+  ...[1, 2].flatMap((gamma) => [3, 4, 6].map((volMult) => ({ mmModel: "as" as const, gamma, volMult, toxicity: true, halfSpreadBps: 8, biasBps: 0 }))),
+];
+
+/**
+ * The 100-account desk: 10 wallets x 10 venues, one account per wallet per venue, every account a different setup.
+ * Per venue: 5 FSVO, 2 funding arb, 1 spread arb, 2 market makers (Imperial has no maker side: 5 FSVO, 3 FA, 2 SA).
+ * Totals: 50 FSVO (fsvoPicks.ts), 21 funding arb, 11 spread arb, 18 market making.
+ */
+export function generateGrid100(capitalUsd = 200, venues = GRID100_VENUES, picks: FsvoPick[] = FSVO_PICKS): Account[] {
+  const out: Account[] = [];
+  let nf = 0, na = 0, ns = 0, nm = 0;
+  for (const [vi, venue] of venues.entries()) {
+    const plan = NO_MAKER.has(venue)
+      ? ["fsvo", "fsvo", "fsvo", "fsvo", "fsvo", "funding_arb", "funding_arb", "funding_arb", "spread_arb", "spread_arb"]
+      : ["fsvo", "fsvo", "fsvo", "fsvo", "fsvo", "funding_arb", "funding_arb", "spread_arb", "market_making", "market_making"];
+    for (let w = 1; w <= 10; w++) {
+      const wallet = `w${String(w).padStart(2, "0")}`;
+      // Rotate so each wallet gets a mix of strategies across its 10 venues.
+      const strategy = plan[(w - 1 + vi) % 10] as Account["strategy"];
+      let variant: Account["variant"];
+      if (strategy === "fsvo") {
+        const p = picks[nf++ % picks.length];
+        variant = { timeframe: p.tf, htf: p.htf, colour: p.colour, fsvoLength: p.length, harmonics: p.harmonics, stopPct: p.stopPct, confirm: p.confirm,
+          longOnly: p.longOnly, orderStyle: "limit", leverage: 2, sizeUsd: 100, note: `${p.why}; backtest ${(p.bt.testMaker * 100).toFixed(1)}%/30d maker` };
+      } else if (strategy === "funding_arb") variant = { orderStyle: "market", sizeUsd: 100, leverage: 3, ...FA100[na++ % FA100.length] };
+      else if (strategy === "spread_arb") variant = { orderStyle: "market", sizeUsd: 100, leverage: 2, ...SA100[ns++ % SA100.length] };
+      else variant = { orderStyle: "limit", leverage: 3, sizeUsd: 60, ...MM100[nm++ % MM100.length] };
+      out.push({ id: `${wallet}-${venue}`, wallet, venue, strategy, variant, capitalUsd, enabled: true });
+    }
+  }
+  return out;
 }
 
 /**

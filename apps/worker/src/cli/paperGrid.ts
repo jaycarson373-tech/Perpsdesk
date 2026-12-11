@@ -1,12 +1,13 @@
 /**
- * Creates the paper-run account grid in DATA_DIR (10 wallets x every venue with an adapter), unless one exists.
- *   DATA_DIR=... npx tsx src/cli/paperGrid.ts [--capital 150] [--wallets 10] [--force]
+ * Creates the paper-run account grid in DATA_DIR, unless one exists.
+ *   DATA_DIR=... npx tsx src/cli/paperGrid.ts [--capital 200] [--force]          # grid100: 10 wallets x 10 venues, 100 setups
+ *   DATA_DIR=... npx tsx src/cli/paperGrid.ts --classic [--capital 150] [--wallets 10] [--force]
  * Paper only: accounts are labels (w01..w10), never keys.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG } from "../config.js";
-import { generateGrid, saveAccounts } from "../accounts/accounts.js";
+import { generateGrid, generateGrid100, GRID100_VENUES, saveAccounts } from "../accounts/accounts.js";
 import { ADAPTER_IDS } from "../venues/index.js";
 
 const argv = process.argv.slice(2);
@@ -15,7 +16,9 @@ const file = join(CONFIG.dataDir, "accounts.json");
 if (existsSync(file) && !argv.includes("--force")) {
   console.log(`${file} exists; keeping it (pass --force to regenerate)`);
 } else {
-  const g = generateGrid(Number(arg("wallets", "10")), ADAPTER_IDS, Number(arg("capital", "150")));
+  // Default: the 100-account desk (10 wallets x 10 venues, $200 each). --classic = the older wallets x every-venue grid.
+  const g100 = !argv.includes("--classic");
+  const g = g100 ? generateGrid100(Number(arg("capital", "200"))) : generateGrid(Number(arg("wallets", "10")), ADAPTER_IDS, Number(arg("capital", "150")));
   saveAccounts(g);
-  console.log(`wrote ${g.length} paper accounts across ${ADAPTER_IDS.length} venues to ${file}`);
+  console.log(`wrote ${g.length} paper accounts across ${g100 ? GRID100_VENUES.length : ADAPTER_IDS.length} venues to ${file}`);
 }

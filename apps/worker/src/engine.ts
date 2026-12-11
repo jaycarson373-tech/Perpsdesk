@@ -4,6 +4,7 @@ import { CONFIG, VENUES, type Timeframe } from "./config.js";
 import { Ledger, type AccountBook } from "./exec/ledger.js";
 import { checkRisk, paperExecute, paperMakerFill, type RiskContext } from "./exec/executor.js";
 import { SignalBook } from "./fsvo/signals.js";
+import { SpecSignals, specBars, type FsvoSpec } from "./fsvo/specSignals.js";
 import { OptimizerController } from "./optimizer/controller.js";
 import { allPoints, weekStart } from "./points/points.js";
 import { applyOverrides, effectiveMode } from "./settings/apply.js";
@@ -17,6 +18,14 @@ import { actionableSpreadArb, BasisHistory, scanSpreadArb, type SpreadArbOpportu
 import type { MarketSnapshot, OrderBook, OrderIntent, Side, VenueAdapter } from "./types.js";
 
 const fsvoSymbols = () => CONFIG.fsvo.symbols;
+const specBarsFetcher = specBars;
+
+/** An account's own FSVO settings, if it carries them (grid100); otherwise it uses the shared SignalBook. */
+export function fsvoSpecOf(a: { variant: { timeframe?: string; htf?: string; colour?: "dot" | "line"; fsvoLength?: number; harmonics?: number; confirm?: number; longOnly?: boolean } }): FsvoSpec | undefined {
+  const v = a.variant;
+  if (!v.colour || !v.timeframe || v.timeframe === "confluence") return undefined;
+  return { tf: v.timeframe, htf: v.htf, colour: v.colour, length: v.fsvoLength ?? 14, harmonics: v.harmonics ?? 4, confirm: v.confirm ?? 1, longOnly: v.longOnly ?? false };
+}
 
 interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number; negSince?: number }
 interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
@@ -48,6 +57,8 @@ export class Desk {
   fundingPending: (FundingPair & { makerLeg: "short" | "long"; rest: RestingSide; netApr: number })[] = [];
   /** FSVO trailing stops: best price since entry per account:symbol, and the direction we got stopped out of. */
   fsvoTrail = new Map<string, { best?: number; stoppedDir?: number }>();
+  /** Per-account FSVO signals for accounts that carry their own indicator settings (the 100-strategy grid). */
+  specSignals = new SpecSignals(specBarsFetcher, (m) => this.log(m));
   events: { ts: number; msg: string }[] = [];
   errors: Record<string, string> = {};
   tickCount = 0;
@@ -310,7 +321,8 @@ export class Desk {
       if (against) p.negSince ??= Date.now();
       else p.negSince = undefined;
       // Funding is noisy: only exit once the spread has been against us for exitAfterHours AND the pair no longer qualifies.
-      const flipped = against && Date.now() - (p.negSince ?? Date.now()) >= CONFIG.fundingArb.exitAfterHours * 3_600_000;
+      const exitH = this.accounts.find((x) => x.id === p.shortAcct)?.variant.exitAfterHours ?? CONFIG.fundingArb.exitAfterHours;
+      const flipped = against && Date.now() - (p.negSince ?? Date.now()) >= exitH * 3_600_000;
       if ((flipped && !stillWorth) || rotate) {
         const sz = Math.abs(this.ledger.position(p.shortAcct, p.symbol).sizeBase);
         const lz = Math.abs(this.ledger.position(p.longAcct, p.symbol).sizeBase);
@@ -325,8 +337,10 @@ export class Desk {
       if (this.fundingPairs.length + this.fundingPending.length >= CONFIG.fundingArb.maxPairs) break;
       if ([...this.fundingPairs, ...this.fundingPending].some((p) => p.symbol === o.symbol)) continue;
       // Prefer two legs on the same wallet.
-      const shorts = fa.filter((a) => a.venue === o.shortVenue && !busy.has(a.id));
-      const longs = fa.filter((a) => a.venue === o.longVenue && !busy.has(a.id));
+      // Each account has its own bar: it only takes pairs paying at least its minNetApr.
+      const takes = (a: AccountStatus) => o.netApr >= (a.variant.minNetApr ?? -Infinity);
+      const shorts = fa.filter((a) => a.venue === o.shortVenue && !busy.has(a.id) && takes(a));
+      const longs = fa.filter((a) => a.venue === o.longVenue && !busy.has(a.id) && takes(a));
       const pair = shorts.flatMap((s) => longs.map((l) => [s, l] as const)).sort((x, y) => Number(y[0].wallet === y[1].wallet) - Number(x[0].wallet === x[1].wallet))[0];
       if (!pair) continue;
       const [sa, la] = pair;
@@ -414,7 +428,8 @@ export class Desk {
       const midB = (b.bids[0][0] + b.asks[0][0]) / 2, midS = (s.bids[0][0] + s.asks[0][0]) / 2;
       // Converged = back to this pair's NORMAL gap (not to zero: many venue pairs sit a steady few bps apart).
       const excessBps = ((midS - midB) / midB) * 1e4 - (this.basis.normal(p.symbol, p.buyVenue, p.sellVenue) ?? 0);
-      const timedOut = Date.now() - p.openedAt > CONFIG.spreadArb.maxHoldMinutes * 60_000;
+      const holdMin = this.accounts.find((x) => x.id === p.buyAcct)?.variant.maxHoldMin ?? CONFIG.spreadArb.maxHoldMinutes;
+      const timedOut = Date.now() - p.openedAt > holdMin * 60_000;
       if (excessBps <= CONFIG.spreadArb.closeAtBps || timedOut) {
         const why = timedOut ? `close: timed out (${excessBps.toFixed(1)} bps excess left)` : "close: converged to normal gap";
         const bz = Math.abs(this.ledger.position(p.buyAcct, p.symbol).sizeBase);
@@ -427,8 +442,9 @@ export class Desk {
 
     for (const o of actionableSpreadArb(this.spreadOpps)) {
       if (this.spreadPairs.some((p) => p.symbol === o.symbol)) continue;
-      const buyer = sa.find((a) => a.venue === o.buyVenue && !busy.has(a.id));
-      const seller = sa.find((a) => a.venue === o.sellVenue && !busy.has(a.id));
+      const takes = (a: AccountStatus) => o.netBps >= (a.variant.minNetBps ?? -Infinity);
+      const buyer = sa.find((a) => a.venue === o.buyVenue && !busy.has(a.id) && takes(a));
+      const seller = sa.find((a) => a.venue === o.sellVenue && !busy.has(a.id) && takes(a));
       if (!buyer || !seller) continue;
       const size = Math.min(o.maxSizeBase, (Math.min(buyer.variant.sizeUsd, seller.variant.sizeUsd) * buyer.variant.leverage) / o.buyPx);
       if (this.preflight([{ accountId: buyer.id, venue: o.buyVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: o.buyPx }, { accountId: seller.id, venue: o.sellVenue, symbol: o.symbol, side: "sell", sizeBase: size, px: o.sellPx }])) continue;
@@ -506,6 +522,10 @@ export class Desk {
 
   private async runFsvo(active: AccountStatus[]) {
     const assigned = this.fsvoAssignment();
+    // Fetch candles for every account-specific setup (entry + trend timeframe) whose bar just closed.
+    const specPairs = active.filter((x) => x.strategy === "fsvo" && x.variant.colour && assigned.get(x.id))
+      .flatMap((x) => [x.variant.timeframe, x.variant.htf].filter((t): t is string => !!t).map((tf) => ({ symbol: assigned.get(x.id)!, tf })));
+    if (specPairs.length) await this.specSignals.refresh(specPairs);
     for (const a of active.filter((x) => x.strategy === "fsvo")) {
       // Close anything left on coins this account no longer owns (e.g. after the assignment changed).
       for (const [sym, pos] of Object.entries(this.ledger.book(a.id).positions)) {
@@ -517,7 +537,13 @@ export class Desk {
         if (!m) continue;
         const tf = a.variant.timeframe ?? "confluence";
         let dir = 0;
-        if (tf === "confluence") {
+        const spec = fsvoSpecOf(a);
+        if (spec) {
+          // Own indicator settings: entry tf + trend gate + confirm + long-only, same rules as the backtest.
+          // No candles yet: keep whatever we hold.
+          const curDir = Math.sign(this.ledger.position(a.id, symbol).sizeBase);
+          dir = this.specSignals.direction(symbol, spec, curDir) ?? curDir;
+        } else if (tf === "confluence") {
           const c = this.signals.confluence(symbol);
           dir = c.coverage >= 0.5 ? (c.score > 0.5 ? 1 : c.score < -0.5 ? -1 : 0) : 0;
         } else {
@@ -525,7 +551,7 @@ export class Desk {
           dir = s ? (s.signal === "long" ? 1 : s.signal === "short" ? -1 : 0) : 0;
         }
         // Higher-timeframe filter: only hold while the bigger trend agrees, flat otherwise.
-        if (dir !== 0 && a.variant.htf) {
+        if (dir !== 0 && a.variant.htf && !spec) {
           const h = this.signals.get(symbol, a.variant.htf as Timeframe);
           const hd = h ? (h.signal === "long" ? 1 : h.signal === "short" ? -1 : 0) : 0;
           if (hd !== dir) dir = 0;

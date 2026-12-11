@@ -21,9 +21,28 @@ const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const COINS = (arg("coins", "BTC,ETH,SOL,HYPE,XRP,DOGE") as string).split(",");
 const FEE = Number(arg("fee-bps", "4")) / 1e4; // per side: maker-ish fill with some misses + slippage
-const TFS = ["5m", "15m", "30m", "1h", "2h", "4h"] as const;
-type Tf = (typeof TFS)[number];
-const TF_MS: Record<Tf, number> = { "5m": 3e5, "15m": 9e5, "30m": 18e5, "1h": 36e5, "2h": 72e5, "4h": 144e5 };
+const ALL_TFS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "3h", "4h"] as const;
+type Tf = (typeof ALL_TFS)[number];
+const TFS = (arg("tfs", ALL_TFS.join(",")) as string).split(",") as Tf[];
+const TF_MS: Record<Tf, number> = { "1m": 6e4, "3m": 18e4, "5m": 3e5, "15m": 9e5, "30m": 18e5, "1h": 36e5, "2h": 72e5, "3h": 108e5, "4h": 144e5 };
+/** Hyperliquid has no 3h candles: build them from 1h, aligned to 00/03/06.. UTC, complete buckets only. */
+function aggregate(bars: Bar[], tfMs: number): Bar[] {
+  const out: Bar[] = [];
+  let cur: Bar | undefined, n = 0, per = 0;
+  for (const b of bars) {
+    const start = Math.floor(b.t / tfMs) * tfMs;
+    if (!cur || cur.t !== start) {
+      if (cur && n === per) out.push(cur);
+      per = Math.round(tfMs / (b.closeTs + 1 - b.t));
+      cur = { t: start, closeTs: start + tfMs - 1, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume };
+      n = 1;
+    } else {
+      cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.volume += b.volume; n++;
+    }
+  }
+  if (cur && n === per) out.push(cur);
+  return out;
+}
 const TRAIN = 0.6;
 
 type Bar = Candle & { t: number; closeTs: number };
@@ -43,10 +62,12 @@ async function loadSeries(): Promise<Series> {
   const s: Series = {};
   for (const coin of COINS) {
     s[coin] = {};
-    for (const tf of TFS) {
+    for (const tf of ALL_TFS) {
+      if (tf === "3h") continue;
       try { s[coin][tf] = await fetchBars(coin, tf); } catch (e) { console.error(`${coin} ${tf}: ${e}`); s[coin][tf] = []; }
     }
-    console.error(`${coin}: ${TFS.map((tf) => `${tf} ${s[coin][tf].length}`).join(", ")}`);
+    s[coin]["3h"] = aggregate(s[coin]["1h"] ?? [], TF_MS["3h"]);
+    console.error(`${coin}: ${ALL_TFS.map((tf) => `${tf} ${s[coin][tf].length}`).join(", ")}`);
   }
   if (cache) writeFileSync(cache, JSON.stringify(s));
   return s;
@@ -132,7 +153,7 @@ function setups(): Setup[] {
   for (const tf of TFS)
     for (const colour of ["dot", "line"] as Colour[])
       for (const [length, harmonics] of [[14, 4], [10, 4], [21, 4], [14, 6], [10, 6], [21, 6]])
-        for (const htf of [undefined, "1h", "4h"] as (Tf | undefined)[]) {
+        for (const htf of [undefined, ...ALL_TFS] as (Tf | undefined)[]) {
           if (htf && TF_MS[htf] <= TF_MS[tf]) continue;
           for (const stopPct of [undefined, 1, 2])
             for (const confirm of [1, 2])
@@ -148,9 +169,11 @@ async function main() {
   const series = await loadSeries();
   const all = setups();
   console.error(`${all.length} setups x ${COINS.length} coins`);
-  const rows: { s: Setup; train: number; test: number; testDd: number; trades: number; coinsUp: number }[] = [];
+  type Row = { s: Setup; train: number; test: number; testDd: number; trades: number; coinsUp: number; testDays: number; perCoin: Record<string, number> };
+  const rows: Row[] = [];
   for (const s of all) {
-    let train = 0, test = 0, testDd = 0, trades = 0, coinsUp = 0, n = 0;
+    let train = 0, test = 0, testDd = 0, trades = 0, coinsUp = 0, n = 0, testDays = 0;
+    const perCoin: Record<string, number> = {};
     for (const coin of COINS) {
       const bars = series[coin]?.[s.tf];
       if (!bars || bars.length < 300) continue;
@@ -165,19 +188,45 @@ async function main() {
       const warm = 100, cut = Math.floor(warm + (bars.length - warm) * TRAIN);
       const a = simulate(bars, sig, hs, s, warm, cut), b = simulate(bars, sig, hs, s, cut, bars.length);
       const per30 = (r: Result) => (r.days > 0 ? (r.ret / r.days) * 30 : 0);
-      train += per30(a); test += per30(b); testDd += b.maxDd; trades += b.trades; n++;
+      train += per30(a); test += per30(b); testDd += b.maxDd; trades += b.trades; n++; testDays += b.days;
+      perCoin[coin] = per30(b);
       if (b.ret > 0) coinsUp++;
     }
-    if (n) rows.push({ s, train: train / n, test: test / n, testDd: testDd / n, trades: trades / n, coinsUp });
+    if (n) rows.push({ s, train: train / n, test: test / n, testDd: testDd / n, trades: trades / n, coinsUp, testDays: testDays / n, perCoin });
   }
   const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
+  const avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
   const robust = rows.filter((r) => r.train > 0 && r.test > 0).sort((x, y) => y.test - x.test);
   const lines: string[] = [];
   lines.push(`# FSVO sweep (${new Date().toISOString().slice(0, 10)})`, "");
   lines.push(`${all.length} setups x ${COINS.length} coins (${COINS.join(", ")}), Hyperliquid candles (up to 5000 bars per timeframe). Cost ${(FEE * 1e4).toFixed(1)} bps per side. Unlevered return per 30 days, averaged across coins. Train = first 60% of each series, test = last 40%.`, "");
   lines.push(`**${robust.length} of ${rows.length} setups made money in both halves.**`, "");
-  lines.push("## Top 30 (positive in train AND test, ranked by test)", "", "| setup | test /30d | train /30d | test max DD | trades (test) | coins up (test) |", "|---|---|---|---|---|---|");
-  for (const r of robust.slice(0, 30)) lines.push(`| ${label(r.s)} | ${pct(r.test)} | ${pct(r.train)} | ${pct(r.testDd)} | ${r.trades.toFixed(0)} | ${r.coinsUp}/${COINS.length} |`);
+  lines.push("Test window per timeframe (days): " + TFS.map((tf) => { const r = rows.find((x) => x.s.tf === tf); return `${tf} ${r ? r.testDays.toFixed(1) : "-"}`; }).join(", ") +
+    ". Hyperliquid serves the last 5000 bars only, so 1m/3m tests cover a day or two: treat those as noise until paper confirms.", "");
+  lines.push("## Top 40 (positive in train AND test, ranked by test)", "", `| setup | test /30d | train /30d | test max DD | trades (test) | coins up | ${COINS.join(" | ")} |`, `|---|---|---|---|---|---|${COINS.map(() => "---").join("|")}|`);
+  for (const r of robust.slice(0, 40)) lines.push(`| ${label(r.s)} | ${pct(r.test)} | ${pct(r.train)} | ${pct(r.testDd)} | ${r.trades.toFixed(0)} | ${r.coinsUp}/${COINS.length} | ${COINS.map((c) => (r.perCoin[c] === undefined ? "-" : pct(r.perCoin[c]))).join(" | ")} |`);
+  // Trend timeframe x entry timeframe: "only trade the 5m while the 15m agrees".
+  const htfs = [undefined, ...ALL_TFS] as (Tf | undefined)[];
+  lines.push("", "## Trend timeframe x entry timeframe (best setup that made money in both halves; avg of all setups in brackets)", "",
+    `| entry \\ trend | ${htfs.map((h) => h ?? "none").join(" | ")} |`, `|---|${htfs.map(() => "---").join("|")}|`);
+  for (const tf of TFS) {
+    const cells = htfs.map((h) => {
+      if (h && TF_MS[h] <= TF_MS[tf]) return "";
+      const g = rows.filter((r) => r.s.tf === tf && r.s.htf === h);
+      if (!g.length) return "-";
+      const best = g.filter((r) => r.train > 0 && r.test > 0).sort((a, b) => b.test - a.test)[0];
+      return `${best ? pct(best.test) : "none"} (${pct(avg(g.map((r) => r.test)))})`;
+    });
+    lines.push(`| ${tf} | ${cells.join(" | ")} |`);
+  }
+  // Every entry timeframe in depth: its best 5 setups even if nothing survived.
+  lines.push("", "## Best 5 per entry timeframe (by test, any train)", "");
+  for (const tf of TFS) {
+    lines.push(`### ${tf}`, "", "| setup | test /30d | train /30d | test max DD | trades | coins up |", "|---|---|---|---|---|---|");
+    for (const r of rows.filter((x) => x.s.tf === tf).sort((a, b) => b.test - a.test).slice(0, 5))
+      lines.push(`| ${label(r.s)} | ${pct(r.test)} | ${pct(r.train)} | ${pct(r.testDd)} | ${r.trades.toFixed(0)} | ${r.coinsUp}/${COINS.length} |`);
+    lines.push("");
+  }
   // Knob effects: average test return over every setup with that knob value.
   const knob = (name: string, f: (s: Setup) => string) => {
     const m = new Map<string, number[]>();
@@ -185,7 +234,6 @@ async function main() {
     lines.push("", `## By ${name} (avg test /30d over all setups)`, "", "| value | avg test | share positive |", "|---|---|---|");
     for (const [k, v] of [...m].sort((a, b) => avg(b[1]) - avg(a[1]))) lines.push(`| ${k} | ${pct(avg(v))} | ${Math.round((v.filter((x) => x > 0).length / v.length) * 100)}% |`);
   };
-  const avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
   knob("timeframe", (s) => s.tf);
   knob("colour", (s) => s.colour);
   knob("FSVZO length/harmonics", (s) => `L${s.length}/H${s.harmonics}`);
@@ -193,9 +241,8 @@ async function main() {
   knob("trailing stop", (s) => (s.stopPct ? `${s.stopPct}%` : "none"));
   knob("confirm bars", (s) => String(s.confirm));
   knob("direction", (s) => (s.longOnly ? "long-only" : "long+short"));
-  lines.push("", "## Current paper-grid setups", "", "| setup | test /30d | train /30d |", "|---|---|---|");
-  for (const r of rows.filter((r) => r.s.colour === "dot" && r.s.length === 14 && r.s.harmonics === 4 && r.s.confirm === 1 && !r.s.longOnly && (r.s.stopPct === undefined || r.s.stopPct === 2)))
-    lines.push(`| ${label(r.s)} | ${pct(r.test)} | ${pct(r.train)} |`);
+  const json = arg("json");
+  if (json) writeFileSync(json, JSON.stringify(rows.map((r) => ({ ...r, label: label(r.s) }))));
   const md = lines.join("\n");
   const out = arg("md");
   if (out) writeFileSync(out, md);

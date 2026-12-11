@@ -145,8 +145,8 @@ export const CONFIG = {
     timeframes: ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h"] as const,
     /** Signals older than this many bars of their own timeframe are treated as stale. */
     staleBars: 3,
-    /** Six coins so each venue's 4 FSVO accounts and 2 market makers each get their own (see Desk.fsvoAssignment). */
-    symbols: (process.env.FSVO_SYMBOLS ?? "BTC,ETH,SOL,HYPE,XRP,DOGE").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean),
+    /** Ten coins (all on every grid100 venue; DOGE missing on REAL) so each venue's 5 FSVO accounts and 2 market makers each get their own. */
+    symbols: (process.env.FSVO_SYMBOLS ?? "BTC,ETH,SOL,HYPE,XRP,BNB,ENA,ZEC,NEAR,DOGE").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean),
     /** Where signals come from: the built-in FSVZO on Hyperliquid candles, TradingView webhooks, or both. */
     source: (process.env.FSVO_SOURCE ?? "code") as FsvoSource,
     /** "dot": perpbot's state colours (overbought counts as red). "line": rising = long, falling = short. */
