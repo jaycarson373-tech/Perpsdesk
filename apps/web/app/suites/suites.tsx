@@ -153,17 +153,17 @@ export function Suites() {
                     {pairs.map((p) => (
                       <tr key={`${p.longAcct}-${p.shortAcct}-${p.symbol}`}>
                         <td>{p.symbol}</td><td className="num">{p.longAcct}</td><td className="num">{p.shortAcct}</td>
-                        <td>{p.style}{p.makerLeg ? ` (maker ${p.makerLeg})` : ""}</td><td className="r num">{usd(p.estCostPer1m)}</td><td className="r num">{ago(p.openedAt, now)} / {p.holdMin}m</td>
+                        <td>{p.entry === "basis" ? `basis +${(p.entryExcessBps ?? 0).toFixed(1)}bp, ` : ""}{p.style}{p.makerLeg ? ` (maker ${p.makerLeg})` : ""}</td><td className={`r num ${p.estCostPer1m < 0 ? "text-up" : ""}`}>{p.estCostPer1m < 0 ? `earn ${usd(-p.estCostPer1m)}` : usd(p.estCostPer1m)}</td><td className="r num">{ago(p.openedAt, now)} / {p.holdMin}m</td>
                       </tr>
                     ))}
                   </tbody>
                 </table></div>
               )}
             </Panel>
-            <Panel title="Cheapest volume right now" aside="hedged, per $1M, 1h hold">
+            <Panel title="Cheapest volume right now" aside="hedged, per $1M at 1h hold; gap edge = stretch over normal">
               {!opps.length ? <p className="px-3.5 py-6 text-center text-[0.8125rem] text-dim">No hedged-volume accounts running, or no pair qualifies.</p> : (
                 <div className="scroll-x max-h-[50vh] overflow-y-auto"><table className="grid-table">
-                  <thead><tr><th>coin</th><th>long / short</th><th>style</th><th className="r">per $1M</th><th className="r">fees bp</th><th className="r">spread bp</th><th className="r">funding bp</th></tr></thead>
+                  <thead><tr><th>coin</th><th>long / short</th><th>style</th><th className="r">per $1M</th><th className="r">gap edge bp</th><th className="r">fees bp</th><th className="r">spread bp</th><th className="r">funding bp</th></tr></thead>
                   <tbody>
                     {opps.map((o) => (
                       <tr key={`${o.symbol}-${o.longVenue}-${o.shortVenue}-${o.style}-${o.makerLeg ?? ""}`}>
@@ -171,7 +171,7 @@ export function Suites() {
                         <td>{o.longVenue} / {o.shortVenue}</td>
                         <td>{o.style}{o.makerLeg ? ` (maker ${o.makerLeg})` : ""}</td>
                         <td className={`r num ${o.costPer1m < 0 ? "text-up" : o.costPer1m <= 50 ? "text-amber" : "text-down"}`}>{o.costPer1m < 0 ? `earn ${usd(-o.costPer1m)}` : usd(o.costPer1m)}</td>
-                        <td className="r num">{o.feeBps.toFixed(2)}</td><td className="r num">{o.spreadBps.toFixed(2)}</td><td className="r num">{o.fundingBps.toFixed(2)}</td>
+                        <td className={`r num ${(o.excessBps ?? 0) > 0 ? "text-up" : "text-dim"}`}>{o.excessBps === undefined ? "–" : o.excessBps.toFixed(1)}</td><td className="r num">{o.feeBps.toFixed(2)}</td><td className="r num">{o.spreadBps.toFixed(2)}</td><td className="r num">{o.fundingBps.toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>

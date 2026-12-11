@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateGrid100, generateRwaSuite, suiteOf, variantLabel } from "../src/accounts/accounts.js";
+import { generateGrid100, generateRwaSuite, resolveActive, suiteOf, variantLabel } from "../src/accounts/accounts.js";
 import { hvCostAt } from "../src/engine.js";
 import type { ExecCost } from "../src/strategies/execCost.js";
 import { bestPerPair, scanHedgedVolume } from "../src/strategies/hedgedVolume.js";
@@ -45,15 +45,19 @@ describe("hedged volume scan", () => {
 
 describe("RWA / Robinhood suite", () => {
   const suite = generateRwaSuite(200);
-  it("40 hedged-volume accounts, 4 venues per wallet, one setup per wallet", () => {
-    expect(suite).toHaveLength(40);
-    expect(new Set(suite.map((a) => a.venue))).toEqual(new Set(["lighterrh", "qfex", "entropy", "tradexyz"]));
+  it("50 hedged-volume accounts, 4 RWA venues + a Lighter hedge sub-account per wallet, one setup per wallet", () => {
+    expect(suite).toHaveLength(50);
+    expect(new Set(suite.map((a) => a.venue))).toEqual(new Set(["lighterrh", "qfex", "entropy", "tradexyz", "lighter"]));
+    expect(suite.filter((a) => a.venue === "lighter").every((a) => a.id.endsWith("-lighter-hv"))).toBe(true);
     for (const w of new Set(suite.map((a) => a.wallet))) expect(new Set(suite.filter((a) => a.wallet === w).map((a) => variantLabel(a))).size).toBe(1);
     expect(new Set(suite.map((a) => variantLabel(a))).size).toBe(10);
+    expect(suite.filter((a) => a.variant.hvEntry === "basis").length).toBe(20); // 4 wallets x 5 accounts
   });
   it("ids don't collide with grid100 and suites label every account", () => {
     const all = [...generateGrid100(200), ...suite];
-    expect(new Set(all.map((a) => a.id)).size).toBe(140);
+    expect(new Set(all.map((a) => a.id)).size).toBe(150);
+    // The Lighter hedge sub-account shares its wallet's venue slot: all 150 stay under the 10-wallet cap.
+    expect(resolveActive(all).every((a) => a.active)).toBe(true);
     expect(suiteOf(suite[0])).toContain("RWA");
     expect(new Set(all.map(suiteOf)).size).toBe(5);
   });

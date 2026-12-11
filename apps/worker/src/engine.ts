@@ -29,7 +29,7 @@ export function fsvoSpecOf(a: { variant: { timeframe?: string; htf?: string; col
 }
 
 interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number; negSince?: number }
-interface HvPair { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; openedAt: number; holdMin: number; style: HvStyle; makerLeg?: "long" | "short"; estCostPer1m: number }
+interface HvPair { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; openedAt: number; holdMin: number; style: HvStyle; makerLeg?: "long" | "short"; estCostPer1m: number; entry?: "timer" | "basis"; entryExcessBps?: number }
 type HvPending = HvPair & { phase: "open" | "close"; rest: RestingSide; placedAt: number };
 /** Estimated $ per $1M of desk volume for an opportunity held `holdMin` (scanned at 1h of funding). */
 export const hvCostAt = (o: Pick<HedgedVolumeOpp, "feeBps" | "spreadBps" | "fundingBps">, holdMin: number) => (o.feeBps + o.spreadBps - (o.fundingBps * holdMin) / 60) * 25;
@@ -276,7 +276,10 @@ export class Desk {
     this.fundingOpps = scanFundingArb(this.markets, { history: this.fundingHistory, costs });
     this.basis.record(this.books);
     this.spreadOpps = scanSpreadArb(this.books, { basis: this.basis, markets: this.markets });
+    const nBooks = this.books.length;
     await this.scanHedged(active);
+    // Books the hedged-volume scan fetched arrived after the basis record above; record them too so their normal gap builds.
+    this.basis.record(this.books.slice(nBooks));
 
     // 4. Funding accrual on open positions, by wall time since the last accrual. A paper desk that was down for an hour
     // still held its legs for that hour; the gap is paid at the recorded average rate (venue history fills the gap).
@@ -463,7 +466,21 @@ export class Desk {
     const legUsd = Math.max(...hv.map((a) => a.variant.sizeUsd * a.variant.leverage));
     const costs = new Map<string, ExecCost>();
     for (const b of this.books) if (venues.has(b.venue) && want.has(b.symbol)) { const c = execCost(b, legUsd); if (c) costs.set(`${b.venue}:${b.symbol}`, c); }
-    this.hvOpps = scanHedgedVolume(ms.filter((m) => want.has(m.symbol)), { costs, holdHours: 1, legUsd, noMaker: NO_MAKER_VENUES, minVolume24hUsd: CONFIG.hedgedVolume.minVolume24hUsd });
+    const basisMode = hv.some((a) => a.variant.hvEntry === "basis");
+    this.hvOpps = scanHedgedVolume(ms.filter((m) => want.has(m.symbol)), { costs, holdHours: 1, legUsd, noMaker: NO_MAKER_VENUES, minVolume24hUsd: CONFIG.hedgedVolume.minVolume24hUsd, bothDirections: basisMode });
+    for (const o of this.hvOpps) o.excessBps = this.hvExcess(o.symbol, o.longVenue, o.shortVenue);
+    // Cheapest first after counting a stretched gap as edge we get back (basis entries).
+    const eff = (o: HedgedVolumeOpp) => o.costPer1m - Math.max(0, o.excessBps ?? 0) * 25;
+    this.hvOpps.sort((a, b) => Number(b.ok) - Number(a.ok) || eff(a) - eff(b));
+  }
+
+  /** Short venue's mid premium over the long venue, minus that pair's normal premium (bps). undefined until ~30 samples. */
+  private hvExcess(symbol: string, longVenue: string, shortVenue: string): number | undefined {
+    const l = this.bookOf(longVenue, symbol), s = this.bookOf(shortVenue, symbol);
+    if (!l?.bids[0] || !l.asks[0] || !s?.bids[0] || !s.asks[0]) return undefined;
+    const ml = (l.bids[0][0] + l.asks[0][0]) / 2, msd = (s.bids[0][0] + s.asks[0][0]) / 2;
+    const normal = this.basis.normal(symbol, longVenue, shortVenue);
+    return normal === undefined ? undefined : ((msd - ml) / ml) * 1e4 - normal;
   }
 
   /** Both legs of a hedged-volume pair at market, reduce-only, and forget the pair. */
@@ -486,9 +503,12 @@ export class Desk {
     const hv = active.filter((a) => a.strategy === "hedged_volume");
     await this.workHvPending(prevBooks);
 
-    // Close pairs whose hold is up.
+    // Close pairs whose hold is up, or (basis entries) whose venue gap is back to normal.
     for (const p of [...this.hvPairs]) {
-      if (Date.now() - p.openedAt < p.holdMin * 60_000) continue;
+      const age = Date.now() - p.openedAt;
+      const ex = p.entry === "basis" ? this.hvExcess(p.symbol, p.longVenue, p.shortVenue) : undefined;
+      const converged = p.entry === "basis" && age > 60_000 && ex !== undefined && ex <= 0;
+      if (age < p.holdMin * 60_000 && !converged) continue;
       if (this.hvPending.some((x) => x.phase === "close" && x.symbol === p.symbol && x.longAcct === p.longAcct && x.shortAcct === p.shortAcct)) continue;
       if (p.style === "maker-taker" && p.makerLeg) {
         const [acct, mv, side] = p.makerLeg === "long" ? [p.longAcct, p.longVenue, "sell" as Side] : [p.shortAcct, p.shortVenue, "buy" as Side];
@@ -500,7 +520,7 @@ export class Desk {
           continue;
         }
       }
-      await this.hvCloseAtMarket(p, `close: hold ${p.holdMin}m done`);
+      await this.hvCloseAtMarket(p, converged ? `close: gap back to normal (entered at +${(p.entryExcessBps ?? 0).toFixed(1)} bps)` : `close: hold ${p.holdMin}m done`);
     }
 
     // Open: cheapest pairs first, two idle accounts of the same wallet on the two venues, within the account's cost cap.
@@ -508,8 +528,15 @@ export class Desk {
     for (const o of this.hvOpps) {
       if (!o.ok) break; // sorted: tradeable first
       const longs = hv.filter((a) => a.venue === o.longVenue && !busy.has(a.id));
-      const pick = longs.map((l) => ({ l, s: hv.find((s) => s.venue === o.shortVenue && s.wallet === l.wallet && !busy.has(s.id)) }))
-        .find(({ l, s }) => s && (l.variant.hvStyle ?? "maker-taker") === o.style && hvCostAt(o, l.variant.holdMin ?? 60) <= (l.variant.maxCostPer1m ?? 30));
+      // timer: funding-favoured direction only, under the cost cap. basis: the gap must be stretched our way by minEdgeBps,
+      // and the cost net of that edge must be under the cap (the edge comes back when the gap reverts).
+      const fits = (a: AccountStatus) => {
+        const v = a.variant;
+        if ((v.hvStyle ?? (v.hvEntry === "basis" ? "taker" : "maker-taker")) !== o.style) return false;
+        if (v.hvEntry === "basis") return o.excessBps !== undefined && o.excessBps >= (v.minEdgeBps ?? 2) && hvCostAt(o, 0) - o.excessBps * 25 <= (v.maxCostPer1m ?? 60);
+        return o.fundingBps >= 0 && hvCostAt(o, v.holdMin ?? 60) <= (v.maxCostPer1m ?? 30);
+      };
+      const pick = longs.map((l) => ({ l, s: hv.find((s) => s.venue === o.shortVenue && s.wallet === l.wallet && !busy.has(s.id)) })).find(({ l, s }) => s && fits(l));
       if (!pick?.s) continue;
       const { l, s } = pick as { l: AccountStatus; s: AccountStatus };
       const lm = this.markOf(o.longVenue, o.symbol), sm = this.markOf(o.shortVenue, o.symbol);
@@ -518,9 +545,10 @@ export class Desk {
       const size = legUsd / lm.markPx;
       if (!(size > 0)) continue;
       if (this.preflight([{ accountId: l.id, venue: o.longVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: lm.markPx }, { accountId: s.id, venue: o.shortVenue, symbol: o.symbol, side: "sell", sizeBase: size, px: sm.markPx }])) continue;
-      const holdMin = l.variant.holdMin ?? 60;
-      const est = hvCostAt(o, holdMin);
-      const base: HvPair = { symbol: o.symbol, longAcct: l.id, shortAcct: s.id, longVenue: o.longVenue, shortVenue: o.shortVenue, openedAt: Date.now(), holdMin, style: o.style, makerLeg: o.makerLeg, estCostPer1m: est };
+      const basis = l.variant.hvEntry === "basis";
+      const holdMin = l.variant.holdMin ?? (basis ? 240 : 60);
+      const est = basis ? hvCostAt(o, 0) - (o.excessBps ?? 0) * 25 : hvCostAt(o, holdMin);
+      const base: HvPair = { symbol: o.symbol, longAcct: l.id, shortAcct: s.id, longVenue: o.longVenue, shortVenue: o.shortVenue, openedAt: Date.now(), holdMin, style: o.style, makerLeg: o.makerLeg, estCostPer1m: est, entry: basis ? "basis" : "timer", entryExcessBps: o.excessBps };
       if (o.style === "maker-taker" && o.makerLeg) {
         const mv = o.makerLeg === "long" ? o.longVenue : o.shortVenue;
         const book = await this.getBook(mv, o.symbol);

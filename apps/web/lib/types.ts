@@ -52,8 +52,10 @@ export interface HedgedVolumeOpp {
   symbol: string; longVenue: string; shortVenue: string; style: "taker" | "maker-taker"; makerLeg?: "long" | "short";
   feeBps: number; spreadBps: number; fundingBps: number; netCostBps: number; costPer1m: number; basisBps: number;
   minDepthUsd: number; minVolume24hUsd: number; rwa: boolean; ok: boolean;
+  /** Short venue's premium over the long venue above its normal, bps (basis entries earn it back on convergence). */
+  excessBps?: number;
 }
-export interface HedgedPair { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; openedAt: number; holdMin: number; style: string; makerLeg?: string; estCostPer1m: number }
+export interface HedgedPair { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; openedAt: number; holdMin: number; style: string; makerLeg?: string; estCostPer1m: number; entry?: "timer" | "basis"; entryExcessBps?: number }
 export interface HedgedPending { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; phase: "open" | "close"; makerLeg?: string; px: number; placedAt: number; estCostPer1m: number }
 
 export interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number }

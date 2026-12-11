@@ -40,6 +40,9 @@ export interface HedgedVolumeOpp {
   rwa: boolean;
   flags: string[];
   ok: boolean;
+  /** Set by the engine: how far the short venue's premium over the long venue is above its normal (bps). Positive =
+   * stretched in our favour; we earn it back when the gap reverts. */
+  excessBps?: number;
 }
 
 export interface HvOptions {
@@ -50,6 +53,8 @@ export interface HvOptions {
   noMaker?: ReadonlySet<string>;
   maxPriceGap?: number;
   minVolume24hUsd?: number;
+  /** Also price the funding-unfavoured direction (basis entries pick the direction from the venue gap, not funding). */
+  bothDirections?: boolean;
   now?: number;
 }
 
@@ -67,8 +72,9 @@ export function scanHedgedVolume(markets: MarketSnapshot[], o: HvOptions): Hedge
 
   const out: HedgedVolumeOpp[] = [];
   for (const [symbol, ms] of bySym) {
-    for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) {
-      const [lo, hi] = ms[i].fundingHourly <= ms[j].fundingHourly ? [ms[i], ms[j]] : [ms[j], ms[i]];
+    for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) for (const flip of o.bothDirections ? [false, true] : [false]) {
+      const [lo0, hi0] = ms[i].fundingHourly <= ms[j].fundingHourly ? [ms[i], ms[j]] : [ms[j], ms[i]];
+      const [lo, hi] = flip ? [hi0, lo0] : [lo0, hi0]; // lo = the long venue, hi = the short venue
       if (lo.venue === hi.venue) continue;
       const cl = o.costs.get(`${lo.venue}:${symbol}`), ch = o.costs.get(`${hi.venue}:${symbol}`);
       const flags: string[] = [];
