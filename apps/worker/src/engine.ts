@@ -74,6 +74,7 @@ export class Desk {
   weekFeesStart = 0;
   fundingHistory = FundingHistory.fromJSON(readJson("funding_history", {}));
 
+  private hvSkipLog = new Map<string, number>();
   private pointsCache = { at: 0, byAccount: new Map<string, number>() };
   optimizer: OptimizerController;
 
@@ -458,9 +459,14 @@ export class Desk {
     const ms = this.markets.filter((m) => venues.has(m.venue));
     const by = new Map<string, MarketSnapshot[]>();
     for (const m of ms) (by.get(m.symbol) ?? by.set(m.symbol, []).get(m.symbol)!).push(m);
-    const top = [...by.entries()].filter(([, xs]) => xs.length >= 2)
+    const topFor = (vs: Set<string>, n: number) => [...by.entries()]
+      .map(([s, xs]) => [s, xs.filter((m) => vs.has(m.venue))] as const).filter(([, xs]) => xs.length >= 2)
       .map(([s, xs]) => ({ s, v2: xs.map((m) => m.volume24hUsd ?? 0).sort((a, b) => b - a)[1] }))
-      .sort((a, b) => b.v2 - a.v2).slice(0, CONFIG.hedgedVolume.maxSymbols).map((x) => x.s);
+      .sort((a, b) => b.v2 - a.v2).slice(0, n).map((x) => x.s);
+    const top = topFor(venues, CONFIG.hedgedVolume.maxSymbols);
+    // Each pairing group (e.g. the REAL main + its Lighter hedge) gets its own shortlist, or the RWA names crowd it out.
+    for (const g of new Set(hv.map((a) => a.variant.hvGroup).filter((x): x is string => !!x)))
+      top.push(...topFor(new Set(hv.filter((a) => a.variant.hvGroup === g).map((a) => a.venue)), CONFIG.hedgedVolume.maxSymbols));
     const want = new Set([...top, ...this.hvPairs.map((p) => p.symbol), ...this.hvPending.map((p) => p.symbol)]);
     await Promise.all(ms.filter((m) => want.has(m.symbol)).map((m) => this.getBook(m.venue, m.symbol)));
     const legUsd = Math.max(...hv.map((a) => a.variant.sizeUsd * a.variant.leverage));
@@ -545,7 +551,12 @@ export class Desk {
       const legUsd = Math.min(l.variant.sizeUsd * l.variant.leverage, s.variant.sizeUsd * s.variant.leverage, CONFIG.risk.maxNotionalPerAccountUsd * 0.98);
       const size = legUsd / lm.markPx;
       if (!(size > 0)) continue;
-      if (this.preflight([{ accountId: l.id, venue: o.longVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: lm.markPx }, { accountId: s.id, venue: o.shortVenue, symbol: o.symbol, side: "sell", sizeBase: size, px: sm.markPx }])) continue;
+      const blocked = this.preflight([{ accountId: l.id, venue: o.longVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: lm.markPx }, { accountId: s.id, venue: o.shortVenue, symbol: o.symbol, side: "sell", sizeBase: size, px: sm.markPx }]);
+      if (blocked) {
+        const k = `${l.id}:${o.symbol}`;
+        if (Date.now() - (this.hvSkipLog.get(k) ?? 0) > 30 * 60_000) { this.hvSkipLog.set(k, Date.now()); this.log(`hedged volume ${o.symbol} ${l.id}/${s.id} skipped: ${blocked}`); }
+        continue;
+      }
       const basis = l.variant.hvEntry === "basis";
       const holdMin = l.variant.holdMin ?? (basis ? 240 : 60);
       const est = basis ? hvCostAt(o, 0) - (o.excessBps ?? 0) * 25 : hvCostAt(o, holdMin);
