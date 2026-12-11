@@ -1,6 +1,7 @@
 import type { Fill } from "../types.js";
 
-export interface Position { sizeBase: number; avgPx: number }
+/** fundTs: when funding was last accrued on this position, so paper funding counts wall time, not just ticks the worker was up. */
+export interface Position { sizeBase: number; avgPx: number; fundTs?: number }
 
 export interface AccountBook {
   positions: Record<string, Position>; // by symbol
@@ -35,6 +36,7 @@ export class Ledger {
     const signed = f.side === "buy" ? f.sizeBase : -f.sizeBase;
     let realized = 0;
 
+    if (p.sizeBase === 0) p.fundTs = f.ts;
     if (p.sizeBase === 0 || Math.sign(p.sizeBase) === Math.sign(signed)) {
       const newSize = p.sizeBase + signed;
       p.avgPx = (p.avgPx * Math.abs(p.sizeBase) + f.px * Math.abs(signed)) / Math.abs(newSize);
@@ -45,7 +47,7 @@ export class Ledger {
       const newSize = p.sizeBase + signed;
       if (Math.sign(newSize) !== Math.sign(p.sizeBase) && newSize !== 0) p.avgPx = f.px; // flipped
       p.sizeBase = Math.abs(newSize) < 1e-12 ? 0 : newSize;
-      if (p.sizeBase === 0) p.avgPx = 0;
+      if (p.sizeBase === 0) { p.avgPx = 0; p.fundTs = undefined; }
     }
 
     b.positions[f.symbol] = p;

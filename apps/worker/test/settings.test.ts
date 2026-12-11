@@ -145,9 +145,9 @@ describe("self-trade guard", () => {
     expect(desk.selfTradeConflict("w02-lighter", "lighter", "BTC", "sell", true)).toBeNull(); // exits always allowed
 
     desk.quotes.set("w01-pacifica", { symbol: "ETH", q: { bidPx: 1, askPx: 2, bidSize: 1, askSize: 1, fairPx: 1.5 } });
-    expect(desk.selfTradeConflict("w02-pacifica", "pacifica", "ETH", "buy", false)).toMatch(/quoting ETH/);
-    expect(desk.selfTradeConflict("w02-pacifica", "pacifica", "ETH", "buy", true)).toBeNull();
-    expect(desk.quotes.has("w01-pacifica")).toBe(false); // quote pulled so the exit can't hit it
+    // Our own quote on the symbol is cancelled before the order goes out, so the two can never trade.
+    expect(desk.selfTradeConflict("w02-pacifica", "pacifica", "ETH", "buy", false)).toBeNull();
+    expect(desk.quotes.has("w01-pacifica")).toBe(false);
   });
 });
 

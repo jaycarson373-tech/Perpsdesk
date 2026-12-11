@@ -12,7 +12,7 @@ import { readJson, writeJson } from "./store/store.js";
 import { execCost, type ExecCost } from "./strategies/execCost.js";
 import { actionableFundingArb, scanFundingArb, type FundingArbOpportunity } from "./strategies/fundingArb.js";
 import { FundingHistory } from "./strategies/fundingHistory.js";
-import { computeQuotes, defaultMMParams, simulateFills, type Quotes } from "./strategies/marketMaker.js";
+import { computeQuotes, defaultMMParams, MMState, postSide, stepSide, type Quotes, type RestingSide } from "./strategies/marketMaker.js";
 import { actionableSpreadArb, BasisHistory, scanSpreadArb, type SpreadArbOpportunity } from "./strategies/spreadArb.js";
 import type { MarketSnapshot, OrderBook, OrderIntent, Side, VenueAdapter } from "./types.js";
 
@@ -23,6 +23,8 @@ interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVen
 
 /** Ticks a FSVO limit order rests (re-pegged to the touch each tick) before it crosses instead. 6 x 5s = 30s. */
 const FSVO_LIMIT_TICKS = Number(process.env.FSVO_LIMIT_TICKS ?? 6);
+/** Venues with no maker side (fills priced off other books), so a post-only leg can't rest there. */
+const NO_MAKER_VENUES = new Set(["imperial"]);
 
 export class Desk {
   ledger = new Ledger();
@@ -35,10 +37,17 @@ export class Desk {
   accounts: AccountStatus[] = [];
   fundingPairs: FundingPair[] = [];
   spreadPairs: SpreadPair[] = [];
-  quotes = new Map<string, { symbol: string; q: Quotes }>();
+  /** Each MM account's resting quotes: one bid and one ask, with our place in the queue. */
+  quotes = new Map<string, { symbol: string; q: Quotes; bid?: RestingSide; ask?: RestingSide }>();
+  /** Tape state (volatility, recent mids, last fill) per venue:symbol, for the "as" market maker. */
+  mmState = new Map<string, MMState>();
   basis = new BasisHistory();
   /** FSVO accounts with orderStyle "limit": one resting post-only order per account+symbol, at the touch. */
   fsvoOrders = new Map<string, { side: Side; sizeBase: number; px: number; placedTick: number; reducing: boolean }>();
+  /** Funding-arb entries resting post-only on one leg; the other leg is hedged at market the moment it fills. */
+  fundingPending: (FundingPair & { makerLeg: "short" | "long"; rest: RestingSide; netApr: number })[] = [];
+  /** FSVO trailing stops: best price since entry per account:symbol, and the direction we got stopped out of. */
+  fsvoTrail = new Map<string, { best?: number; stoppedDir?: number }>();
   events: { ts: number; msg: string }[] = [];
   errors: Record<string, string> = {};
   tickCount = 0;
@@ -59,9 +68,9 @@ export class Desk {
   }
 
   /** Account equity now: capital + realized + unrealized + funding - fees. */
-  private equityOf(a: { id: string; capitalUsd: number }) {
+  private equityOf(a: { id: string; venue: string; capitalUsd: number }) {
     const b = this.ledger.book(a.id);
-    return a.capitalUsd + b.realizedPnlUsd + this.ledger.unrealized(a.id, this.marksMap()) + b.fundingUsd - b.feesUsd;
+    return a.capitalUsd + b.realizedPnlUsd + this.ledger.unrealized(a.id, this.marksFor(a.venue)) + b.fundingUsd - b.feesUsd;
   }
 
   private reconciled = false;
@@ -100,6 +109,12 @@ export class Desk {
   private bookOf(venue: string, symbol: string) {
     return this.books.find((b) => b.venue === venue && b.symbol === symbol);
   }
+  /** Marks from the account's own venue first (legs of one symbol on two venues differ by the basis), any venue as fallback. */
+  private marksFor(venue: string) {
+    const m = this.marksMap();
+    for (const s of this.markets) if (s.venue === venue) m.set(s.symbol, s.markPx);
+    return m;
+  }
   private marksMap() {
     const m = new Map<string, number>();
     for (const s of this.markets) if (!m.has(s.symbol)) m.set(s.symbol, s.markPx);
@@ -118,17 +133,14 @@ export class Desk {
 
   /**
    * Self-trade guard (BUILD_PLAN principle 4): an order is refused if another of Jay's accounts on the same venue
-   * holds the opposite side of that symbol, or is quoting it (a resting MM quote could be hit by our own order).
-   * Reduce-only exits are never blocked: the other account's quote on that symbol is pulled instead.
+   * holds the opposite side of that symbol. A resting MM quote on the symbol is cancelled first (what a coordinated desk
+   * does before sending), so our own order can never trade against it; the MM requotes next tick.
    */
   selfTradeConflict(accountId: string, venue: string, symbol: string, side: Side, reduceOnly: boolean): string | null {
     for (const a of this.accounts) {
       if (a.id === accountId || a.venue !== venue) continue;
       const q = this.quotes.get(a.id);
-      if (q?.symbol === symbol) {
-        if (reduceOnly) { this.quotes.delete(a.id); this.log(`pulled ${a.id} ${symbol} quotes so ${accountId} can exit`); continue; }
-        return `self-trade guard: ${a.id} is quoting ${symbol} on ${venue}`;
-      }
+      if (q?.symbol === symbol) { this.quotes.delete(a.id); this.log(`pulled ${a.id} ${symbol} quotes so ${accountId} can trade`); }
       if (reduceOnly) continue;
       const other = this.ledger.position(a.id, symbol).sizeBase;
       if ((side === "buy" && other < 0) || (side === "sell" && other > 0))
@@ -215,18 +227,25 @@ export class Desk {
     this.basis.record(this.books);
     this.spreadOpps = scanSpreadArb(this.books, { basis: this.basis, markets: this.markets });
 
-    // 4. Funding accrual on open positions
-    const hours = CONFIG.loopMs / 3_600_000;
+    // 4. Funding accrual on open positions, by wall time since the last accrual. A paper desk that was down for an hour
+    // still held its legs for that hour; the gap is paid at the recorded average rate (venue history fills the gap).
+    const now = Date.now();
     for (const a of this.accounts) {
-      for (const sym of Object.keys(this.ledger.book(a.id).positions)) {
+      for (const [sym, pos] of Object.entries(this.ledger.book(a.id).positions)) {
+        if (!pos.sizeBase) continue;
         const m = this.markOf(a.venue, sym);
-        if (m) this.ledger.accrueFunding(a.id, sym, m.markPx, m.fundingHourly, hours);
+        if (!m) continue;
+        const last = pos.fundTs ?? now - CONFIG.loopMs;
+        const hours = Math.min(Math.max(0, now - last) / 3_600_000, 24);
+        const gapRate = hours > 0.1 ? this.fundingHistory.avg(a.venue, sym, now - last, now)?.hourly : undefined;
+        this.ledger.accrueFunding(a.id, sym, m.markPx, gapRate ?? m.fundingHourly, hours);
+        pos.fundTs = now;
       }
     }
 
     if (!this.killSwitch) {
       if (!this.reconciled) await this.reconcile(active);
-      await this.runFundingArb(active);
+      await this.runFundingArb(active, prevBooks);
       await this.runSpreadArb(active);
       this.runMarketMaking(active, prevBooks);
       await this.runFsvo(active);
@@ -259,9 +278,10 @@ export class Desk {
 
   /* ---------------- strategies ---------------- */
 
-  private async runFundingArb(active: AccountStatus[]) {
+  private async runFundingArb(active: AccountStatus[], prevBooks: OrderBook[] = []) {
     const fa = active.filter((a) => a.strategy === "funding_arb");
-    const busy = new Set(this.fundingPairs.flatMap((p) => [p.shortAcct, p.longAcct]));
+    const busy = new Set([...this.fundingPairs, ...this.fundingPending].flatMap((p) => [p.shortAcct, p.longAcct]));
+    await this.workFundingPending(prevBooks);
 
     // Close pairs whose spread has flipped / collapsed.
     for (const p of [...this.fundingPairs]) {
@@ -286,8 +306,8 @@ export class Desk {
     }
 
     for (const o of actionableFundingArb(this.fundingOpps)) {
-      if (this.fundingPairs.length >= CONFIG.fundingArb.maxPairs) break;
-      if (this.fundingPairs.some((p) => p.symbol === o.symbol)) continue;
+      if (this.fundingPairs.length + this.fundingPending.length >= CONFIG.fundingArb.maxPairs) break;
+      if ([...this.fundingPairs, ...this.fundingPending].some((p) => p.symbol === o.symbol)) continue;
       // Prefer two legs on the same wallet.
       const shorts = fa.filter((a) => a.venue === o.shortVenue && !busy.has(a.id));
       const longs = fa.filter((a) => a.venue === o.longVenue && !busy.has(a.id));
@@ -312,6 +332,20 @@ export class Desk {
       const size = legCapped / px;
       const lpx = this.markOf(o.longVenue, o.symbol)?.markPx ?? px;
       if (this.preflight([{ accountId: sa.id, venue: o.shortVenue, symbol: o.symbol, side: "sell", sizeBase: size, px }, { accountId: la.id, venue: o.longVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: lpx }])) continue;
+      // Maker entry: rest post-only on the leg whose taker fee is higher (that is where the saving is), hedge on fill.
+      if ((sa.variant.entry ?? "taker") === "maker") {
+        const fee = (v: string) => (NO_MAKER_VENUES.has(v) ? -1 : VENUES[v]?.takerFee ?? 0);
+        const makerLeg: "short" | "long" = fee(o.shortVenue) >= fee(o.longVenue) ? "short" : "long";
+        const mv = makerLeg === "short" ? o.shortVenue : o.longVenue;
+        const book = fee(mv) >= 0 ? this.bookOf(mv, o.symbol) : undefined;
+        if (book?.bids[0] && book.asks[0]) {
+          const rest = makerLeg === "short" ? postSide(book, "sell", book.asks[0][0], size) : postSide(book, "buy", book.bids[0][0], size);
+          this.fundingPending.push({ symbol: o.symbol, shortAcct: sa.id, longAcct: la.id, shortVenue: o.shortVenue, longVenue: o.longVenue, openedAt: Date.now(), makerLeg, rest, netApr: o.netApr });
+          busy.add(sa.id).add(la.id);
+          this.log(`funding arb ${o.symbol}: resting ${makerLeg} leg post-only on ${mv} @ ${rest.px.toPrecision(6)}`);
+          continue;
+        }
+      }
       const okS = await this.market(sa.id, o.shortVenue, o.symbol, "sell", size, "funding_arb", `open (${o.mode}): net APR ${(o.netApr * 100).toFixed(1)}%`);
       const okL = okS && (await this.market(la.id, o.longVenue, o.symbol, "buy", size, "funding_arb", `open (${o.mode}): net APR ${(o.netApr * 100).toFixed(1)}%`));
       if (okS && !okL) await this.market(sa.id, o.shortVenue, o.symbol, "buy", size, "funding_arb", "unwind: hedge leg failed", true);
@@ -319,6 +353,38 @@ export class Desk {
         this.fundingPairs.push({ symbol: o.symbol, shortAcct: sa.id, longAcct: la.id, shortVenue: o.shortVenue, longVenue: o.longVenue, openedAt: Date.now() });
         busy.add(sa.id).add(la.id);
       }
+    }
+  }
+
+  /**
+   * Resting funding-arb entries: re-peg to the touch when it moves, cancel when the pair stops qualifying, and on a
+   * fill hedge the other leg at market (unwinding the filled leg if the hedge is refused).
+   */
+  private async workFundingPending(prevBooks: OrderBook[]) {
+    for (const p of [...this.fundingPending]) {
+      const mv = p.makerLeg === "short" ? p.shortVenue : p.longVenue;
+      const macct = p.makerLeg === "short" ? p.shortAcct : p.longAcct;
+      const prev = prevBooks.find((b) => b.venue === mv && b.symbol === p.symbol), next = this.bookOf(mv, p.symbol);
+      const drop = () => { this.fundingPending = this.fundingPending.filter((x) => x !== p); };
+      const opp = this.fundingOpps.find((o) => o.symbol === p.symbol && o.shortVenue === p.shortVenue && o.longVenue === p.longVenue);
+      if (!opp || opp.mode == null) { drop(); this.log(`funding arb ${p.symbol}: resting entry cancelled (no longer qualifies)`); continue; }
+      if (!prev || !next?.bids[0] || !next.asks[0]) continue;
+      const st = stepSide(p.rest, prev, next);
+      if (!st.filled) {
+        const touch = p.makerLeg === "short" ? next.asks[0][0] : next.bids[0][0];
+        p.rest = touch === st.r.px ? st.r : postSide(next, st.r.side, touch, st.r.size);
+        continue;
+      }
+      drop();
+      const why = `open (${opp.mode}, maker leg): net APR ${(p.netApr * 100).toFixed(1)}%`;
+      const conflict = this.selfTradeConflict(macct, mv, p.symbol, p.rest.side, false);
+      const r = conflict ? { ok: false, reason: conflict } : paperMakerFill({ idempotencyKey: randomUUID(), accountId: macct, venue: mv, symbol: p.symbol, side: p.rest.side, sizeBase: p.rest.size, type: "limit", limitPx: p.rest.px, strategy: "funding_arb", reason: why }, p.rest.px, this.riskCtx());
+      if (!r.ok) { this.log(`✗ ${macct} funding arb maker fill blocked: ${r.reason}`); continue; }
+      this.log(`✓ ${macct} ${p.rest.side} ${p.symbol} @ ${p.rest.px.toPrecision(6)} (${why})`);
+      const [hacct, hv, hside] = p.makerLeg === "short" ? [p.longAcct, p.longVenue, "buy" as Side] : [p.shortAcct, p.shortVenue, "sell" as Side];
+      const ok = await this.market(hacct, hv, p.symbol, hside, p.rest.size, "funding_arb", `${why} (hedge)`);
+      if (!ok) { await this.market(macct, mv, p.symbol, p.rest.side === "buy" ? "sell" : "buy", p.rest.size, "funding_arb", "unwind: hedge leg failed", true); continue; }
+      this.fundingPairs.push({ symbol: p.symbol, shortAcct: p.shortAcct, longAcct: p.longAcct, shortVenue: p.shortVenue, longVenue: p.longVenue, openedAt: Date.now() });
     }
   }
 
@@ -358,35 +424,66 @@ export class Desk {
   }
 
   private runMarketMaking(active: AccountStatus[], prevBooks: OrderBook[]) {
-    for (const a of active.filter((x) => x.strategy === "market_making")) {
-      const prev = this.quotes.get(a.id);
-      const ctx = this.riskCtx();
-      if (prev) {
-        const next = this.bookOf(a.venue, prev.symbol);
-        if (next) {
-          for (const f of simulateFills(prev.q, next)) {
-            const r = paperMakerFill({ idempotencyKey: randomUUID(), accountId: a.id, venue: a.venue, symbol: prev.symbol, side: f.side, sizeBase: f.size, type: "limit", limitPx: f.px, strategy: "market_making", reason: "mm quote filled" }, f.px, ctx);
-            this.log(r.ok ? `✓ ${a.id} MM ${f.side} ${prev.symbol} @ ${f.px.toPrecision(6)}` : `✗ ${a.id} MM fill blocked: ${r.reason}`);
+    const mms = active.filter((x) => x.strategy === "market_making");
+    if (!mms.length) return;
+    const prevOf = (venue: string, symbol: string) => prevBooks.find((b) => b.venue === venue && b.symbol === symbol);
+    for (const b of this.books) {
+      if (!fsvoSymbols().includes(b.symbol)) continue;
+      const k = `${b.venue}:${b.symbol}`;
+      (this.mmState.get(k) ?? this.mmState.set(k, new MMState()).get(k)!).update(b);
+    }
+    for (const a of mms) {
+      const cur = this.quotes.get(a.id);
+      // 1. Did last tick's resting quotes fill? Queue model: our place in line vs the size that left the book.
+      if (cur) {
+        const prev = prevOf(a.venue, cur.symbol), next = this.bookOf(a.venue, cur.symbol);
+        if (prev && next) {
+          for (const k of ["bid", "ask"] as const) {
+            const r = cur[k];
+            if (!r) continue;
+            const st = stepSide(r, prev, next);
+            cur[k] = st.r;
+            if (!st.filled) continue;
+            cur[k] = undefined;
+            const res = paperMakerFill({ idempotencyKey: randomUUID(), accountId: a.id, venue: a.venue, symbol: cur.symbol, side: r.side, sizeBase: r.size, type: "limit", limitPx: r.px, strategy: "market_making", reason: "mm quote filled" }, r.px, this.riskCtx());
+            this.log(res.ok ? `✓ ${a.id} MM ${r.side} ${cur.symbol} @ ${r.px.toPrecision(6)}` : `✗ ${a.id} MM fill blocked: ${res.reason}`);
+            const ms = this.mmState.get(`${a.venue}:${cur.symbol}`);
+            if (ms && res.ok) ms.lastFill = { side: r.side, tick: this.tickCount };
           }
         }
       }
-      // Quote the first FSVZO symbol on this venue that no other account of Jay's is quoting or holding there
-      // (two of our accounts quoting the same book could fill each other).
+      // 2. Keep working the symbol we hold inventory in; otherwise quote the first FSVZO symbol on this venue that no
+      // other account of Jay's is quoting or holding there (two of our accounts quoting one book could fill each other).
       const taken = (s: string) => this.accounts.some((o) => o.id !== a.id && o.venue === a.venue && (this.quotes.get(o.id)?.symbol === s || this.ledger.position(o.id, s).sizeBase !== 0));
-      const symbol = fsvoSymbols().find((s) => this.bookOf(a.venue, s) && !taken(s));
-      if (!symbol) this.quotes.delete(a.id);
-      const book = symbol && this.bookOf(a.venue, symbol);
-      if (!symbol || !book) continue;
+      const held = cur && this.ledger.position(a.id, cur.symbol).sizeBase !== 0 ? cur.symbol : undefined;
+      const symbol = held ?? fsvoSymbols().find((s) => this.bookOf(a.venue, s) && !taken(s));
+      const book = symbol ? this.bookOf(a.venue, symbol) : undefined;
+      if (!symbol || !book) { this.quotes.delete(a.id); continue; }
       const mid = (book.bids[0][0] + book.asks[0][0]) / 2;
-      const quoteSize = (a.variant.sizeUsd / 4) / mid;
-      const p = defaultMMParams(quoteSize, (a.variant.sizeUsd * a.variant.leverage) / mid);
-      if (a.variant.halfSpreadBps) p.halfSpreadBps = a.variant.halfSpreadBps;
-      if (a.variant.skewBps !== undefined) p.inventorySkewBps = a.variant.skewBps;
-      if (a.variant.biasBps !== undefined) p.fsvoBiasBps = a.variant.biasBps;
-      const q = computeQuotes(book, this.ledger.position(a.id, symbol).sizeBase, p, this.signals.confluence(symbol).score);
-      if (q) this.quotes.set(a.id, { symbol, q });
+      const v = a.variant;
+      const p = defaultMMParams((v.sizeUsd / 4) / mid, (v.sizeUsd * v.leverage) / mid);
+      if (v.halfSpreadBps) p.halfSpreadBps = v.halfSpreadBps;
+      if (v.skewBps !== undefined) p.inventorySkewBps = v.skewBps;
+      if (v.biasBps !== undefined) p.fsvoBiasBps = v.biasBps;
+      if (v.mmModel === "as") {
+        Object.assign(p, { model: "as", makerFeeBps: (VENUES[a.venue]?.makerFee ?? 0.0002) * 1e4, gamma: v.gamma ?? 1, volMult: v.volMult ?? 1.5, toxicity: v.toxicity ?? true });
+        if (!v.halfSpreadBps) p.halfSpreadBps = 2;
+      }
+      const q = computeQuotes(book, this.ledger.position(a.id, symbol).sizeBase, p, this.signals.confluence(symbol).score, this.mmState.get(`${a.venue}:${symbol}`), this.tickCount);
+      if (!q) { this.quotes.delete(a.id); continue; }
+      // 3. Requote only when the target moved enough; otherwise keep the resting order and its place in the queue.
+      const same = cur?.symbol === symbol ? cur : undefined;
+      const halfBps = ((q.askPx - q.bidPx) / 2 / q.fairPx) * 1e4;
+      const tol = Math.max(0.5, 0.2 * halfBps);
+      const keep = (r: RestingSide | undefined, px: number, size: number): r is RestingSide =>
+        !!r && size > 0 && (Math.abs(r.px - px) / px) * 1e4 < tol && Math.abs(r.size - size) <= 0.25 * size;
+      const bid = q.bidSize > 0 ? (keep(same?.bid, q.bidPx, q.bidSize) ? same!.bid : postSide(book, "buy", q.bidPx, q.bidSize)) : undefined;
+      const ask = q.askSize > 0 ? (keep(same?.ask, q.askPx, q.askSize) ? same!.ask : postSide(book, "sell", q.askPx, q.askSize)) : undefined;
+      this.quotes.set(a.id, {
+        symbol, bid, ask,
+        q: { ...q, bidPx: bid?.px ?? q.bidPx, askPx: ask?.px ?? q.askPx, bidSize: bid?.size ?? 0, askSize: ask?.size ?? 0 },
+      });
     }
-    void prevBooks;
   }
 
   private async runFsvo(active: AccountStatus[]) {
@@ -409,11 +506,23 @@ export class Desk {
           const hd = h ? (h.signal === "long" ? 1 : h.signal === "short" ? -1 : 0) : 0;
           if (hd !== dir) dir = 0;
         }
-        const target = (dir * a.variant.sizeUsd * a.variant.leverage) / fsvoSymbols().length / m.markPx;
         const cur = this.ledger.position(a.id, symbol).sizeBase;
+        // Trailing stop: once price gives back stopPct from its best since entry, go flat and stay flat until the
+        // signal changes direction (re-entering the same losing signal is what bled the short timeframes).
+        const tk = `${a.id}:${symbol}`;
+        const tr = this.fsvoTrail.get(tk) ?? this.fsvoTrail.set(tk, {}).get(tk)!;
+        if (tr.stoppedDir !== undefined && dir !== tr.stoppedDir) tr.stoppedDir = undefined;
+        if (!cur) tr.best = undefined;
+        else if (a.variant.stopPct) {
+          tr.best = tr.best === undefined ? m.markPx : cur > 0 ? Math.max(tr.best, m.markPx) : Math.min(tr.best, m.markPx);
+          const giveBack = cur > 0 ? (tr.best - m.markPx) / tr.best : (m.markPx - tr.best) / tr.best;
+          if (giveBack * 100 >= a.variant.stopPct && Math.sign(cur) === dir) { tr.stoppedDir = dir; this.log(`${a.id} ${symbol} FSVO trailing stop (${(giveBack * 100).toFixed(2)}% off best)`); }
+        }
+        if (tr.stoppedDir !== undefined && dir === tr.stoppedDir) dir = 0;
+        const target = (dir * a.variant.sizeUsd * a.variant.leverage) / fsvoSymbols().length / m.markPx;
         const delta = target - cur;
         const reducing = Math.abs(target) < Math.abs(cur) && (target === 0 || Math.sign(target) === Math.sign(cur));
-        const why = `FSVO ${tf} -> ${dir > 0 ? "long" : dir < 0 ? "short" : "flat"}`;
+        const why = `FSVO ${tf} -> ${dir > 0 ? "long" : dir < 0 ? "short" : tr.stoppedDir !== undefined ? "flat (stopped)" : "flat"}`;
         if (a.variant.orderStyle !== "limit") {
           if (Math.abs(delta) * m.markPx < 5) continue; // ignore dust rebalances
           await this.market(a.id, a.venue, symbol, delta > 0 ? "buy" : "sell", Math.abs(delta), "fsvo", why, reducing);
@@ -470,12 +579,12 @@ export class Desk {
   }
 
   snapshot() {
-    const marks = this.marksMap();
     const pts = this.pointsThisWeek();
     const accounts = this.accounts.map((a) => {
       const b = this.ledger.book(a.id);
       const mode = effectiveMode(a.mode ?? "paper", a.venue);
-      const unrealized = this.ledger.unrealized(a.id, marks);
+      const vm = this.marksFor(a.venue);
+      const unrealized = this.ledger.unrealized(a.id, vm);
       const net = b.realizedPnlUsd + unrealized + b.fundingUsd - b.feesUsd;
       const points = pts.get(a.id);
       return {
@@ -487,7 +596,7 @@ export class Desk {
         costPerPoint: points ? -net / points : null,
         quoting: this.quotes.get(a.id)?.symbol ?? null,
         realizedPnlUsd: b.realizedPnlUsd, unrealizedPnlUsd: unrealized, fundingUsd: b.fundingUsd, feesUsd: b.feesUsd,
-        volumeUsd: b.volumeUsd, makerVolumeUsd: b.makerVolumeUsd, notionalUsd: this.ledger.notional(a.id, marks),
+        volumeUsd: b.volumeUsd, makerVolumeUsd: b.makerVolumeUsd, notionalUsd: this.ledger.notional(a.id, vm),
         positions: Object.entries(b.positions).filter(([, p]) => p.sizeBase).map(([symbol, p]) => ({ symbol, ...p })),
       };
     });
