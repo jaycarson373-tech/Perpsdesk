@@ -4,6 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\paper-run.ps1 -Install     # also auto-start hidden at every logon
 #   powershell -ExecutionPolicy Bypass -File scripts\paper-run.ps1 -Uninstall   # remove the auto-start
 #   powershell -ExecutionPolicy Bypass -File scripts\paper-run.ps1 -NewRun      # archive the old data, fresh grid
+#   powershell -ExecutionPolicy Bypass -File scripts\paper-run.ps1 -NewRun -Install   # both: fresh grid, auto-start
 #
 # Starts the worker (dashboard API on http://localhost:8788/api/state) and the 1-minute sampler, restarts either one
 # within a minute if it dies, and writes REPORT.md in the data folder every hour. Safe to re-run: it reuses the data
@@ -25,6 +26,13 @@ if ($Uninstall) {
   Write-Host "auto-start removed"
   return
 }
+function Test-Running { try { Invoke-WebRequest -UseBasicParsing "http://localhost:$Port/api/state" -TimeoutSec 5 | Out-Null; $true } catch { $false } }
+if ($NewRun -and (Test-Path $Data)) {
+  if (Test-Running) { Write-Host "a paper desk is running on :$Port; stop it first (-Uninstall, or close its window), then use -NewRun"; return }
+  $archive = "$Data-$(Get-Date -Format yyyyMMdd-HHmm)"
+  Move-Item $Data $archive
+  Write-Host "old run archived to $archive"
+}
 if ($Install) {
   # Current user only, at logon, hidden window, restarts if it ever stops. No admin rights, no stored password.
   $ps = (Get-Command powershell.exe).Source
@@ -39,13 +47,8 @@ if ($Install) {
 }
 
 # Already running? Don't start a second desk on the same port.
-try { Invoke-WebRequest -UseBasicParsing "http://localhost:$Port/api/state" -TimeoutSec 5 | Out-Null; Write-Host "a paper desk is already answering on :$Port; nothing to do"; return } catch {}
+if (Test-Running) { Write-Host "a paper desk is already answering on :$Port; nothing to do"; return }
 
-if ($NewRun -and (Test-Path $Data)) {
-  $archive = "$Data-$(Get-Date -Format yyyyMMdd-HHmm)"
-  Move-Item $Data $archive
-  Write-Host "old run archived to $archive"
-}
 New-Item -ItemType Directory -Force $Data | Out-Null
 
 # Paper mode, live public market data. LIVE_TRADING stays false and DRY_RUN true: nothing can trade.
