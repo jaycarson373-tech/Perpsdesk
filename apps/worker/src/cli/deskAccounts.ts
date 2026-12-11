@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { variantLabel } from "../accounts/accounts.js";
+import { suiteOf, variantLabel } from "../accounts/accounts.js";
 
 /**
  * Per-account ledger: every account on one line, so each of the 100 is accounted for.
@@ -25,15 +25,15 @@ export interface SnapAccount {
   feesUsd: number; fundingUsd: number; volumeUsd: number; makerVolumeUsd: number; notionalUsd: number;
   positions?: { symbol: string; sizeBase: number }[];
 }
-export interface Activity { trades: number; symbols: Set<string>; faOpens: number; saOpens: number; firstTs?: number; lastTs?: number }
+export interface Activity { trades: number; symbols: Set<string>; faOpens: number; saOpens: number; hvOpens?: number; firstTs?: number; lastTs?: number }
 export interface PointsRow { accountId: string; points: number }
 export interface SampleRow { ts: number; accounts: { id: string; notionalUsd: number }[] }
 
 export interface LedgerRow {
-  wallet: string; venue: string; id: string; strategy: string; setup: string; status: string;
+  wallet: string; venue: string; id: string; suite: string; strategy: string; setup: string; status: string;
   startUsd: number; equityUsd: number; pnlUsd: number; pnlPct: number; realizedUsd: number; unrealizedUsd: number;
   feesUsd: number; fundingUsd: number; volumeUsd: number; makerPct: number | null; trades: number; symbols: string;
-  faLegs: number; saLegs: number; didFundingArb: boolean; didSpreadArb: boolean;
+  faLegs: number; saLegs: number; hvLegs: number; didFundingArb: boolean; didSpreadArb: boolean; didHedgedVolume: boolean;
   avgOiUsd: number | null; oiDays: number | null; openPositions: number;
   points: number | null; costPerPoint: number | null; costPer1mVol: number | null; costPer1kOiDay: number | null;
 }
@@ -63,14 +63,14 @@ export function buildLedger(accounts: SnapAccount[], activity: Map<string, Activ
     const oiDays = oiH === undefined ? null : oiH / 24;
     const open = (a.positions ?? []).filter((x) => x.sizeBase).length;
     return {
-      wallet: a.wallet, venue: a.venue, id: a.id, strategy: a.strategy,
+      wallet: a.wallet, venue: a.venue, id: a.id, suite: suiteOf(a), strategy: a.strategy,
       setup: variantLabel({ strategy: a.strategy, variant: a.variant as Parameters<typeof variantLabel>[0]["variant"] }),
       status: a.active === false ? `off${a.blockedReason ? `: ${a.blockedReason}` : ""}` : "on",
       startUsd: a.capitalUsd, equityUsd: a.equityUsd, pnlUsd: pnl, pnlPct: a.capitalUsd ? (pnl / a.capitalUsd) * 100 : 0,
       realizedUsd: a.realizedPnlUsd, unrealizedUsd: a.unrealizedPnlUsd, feesUsd: a.feesUsd, fundingUsd: a.fundingUsd,
       volumeUsd: a.volumeUsd, makerPct: a.volumeUsd > 0 ? (a.makerVolumeUsd / a.volumeUsd) * 100 : null,
       trades: act?.trades ?? 0, symbols: [...(act?.symbols ?? [])].sort().join(" "),
-      faLegs: act?.faOpens ?? 0, saLegs: act?.saOpens ?? 0, didFundingArb: (act?.faOpens ?? 0) > 0, didSpreadArb: (act?.saOpens ?? 0) > 0,
+      faLegs: act?.faOpens ?? 0, saLegs: act?.saOpens ?? 0, hvLegs: act?.hvOpens ?? 0, didFundingArb: (act?.faOpens ?? 0) > 0, didSpreadArb: (act?.saOpens ?? 0) > 0, didHedgedVolume: (act?.hvOpens ?? 0) > 0,
       avgOiUsd: oiH === undefined || oi.hours <= 0 ? null : oiH / oi.hours, oiDays, openPositions: open,
       points: p, costPerPoint: p ? cost / p : null,
       costPer1mVol: a.volumeUsd > 0 ? (cost / a.volumeUsd) * 1e6 : null,
@@ -114,6 +114,7 @@ export function renderMd(rows: LedgerRow[], meta: { source: string; hours: numbe
       out.push(`| ${k} | ${g.n} | ${money(g.start)} | ${money(g.equity)} | ${money(g.pnl)} | ${f((g.pnl / g.start) * 100, 1)} | ${money(g.fees)} | ${money(g.funding)} | ${f(g.vol, 0)} | ${g.vol ? f((g.maker / g.vol) * 100, 0) : "-"} | ${g.trades} | ${g.fa} | ${g.sa} | ${f(g.oiDays, 2)} | ${f(g.points, 0)} | ${g.points ? money(-g.pnl / g.points) : "-"} | ${g.vol ? f((-g.pnl / g.vol) * 1e6, 0) : "-"} | ${g.losers} |`);
     out.push("");
   };
+  groupTable("By suite", (r) => r.suite);
   groupTable("By strategy", (r) => r.strategy);
   groupTable("By wallet", (r) => r.wallet);
   groupTable("By venue", (r) => r.venue);
@@ -121,15 +122,15 @@ export function renderMd(rows: LedgerRow[], meta: { source: string; hours: numbe
   groupTable("FSVO by entry timeframe", (r) => r.setup.split(" ")[1] ?? "?", fsvo);
   groupTable("FSVO: with vs without a trend gate", (r) => (r.setup.includes(" while ") ? "trend-gated (e.g. 5m while 15m)" : "no trend gate"), fsvo);
   out.push("## Every account (best PnL % first)", "",
-    "| wallet | venue | account | strategy / setup | status | start $ | equity $ | PnL $ | PnL % | realized $ | unrealized $ | fees $ | funding $ | volume $ | maker % | trades | FA legs | SA legs | open pos | avg OI $ | OI $-days | points | cost/point | cost per $1M vol | cost per $1k OI-day | coins |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    "| wallet | venue | account | strategy / setup | status | start $ | equity $ | PnL $ | PnL % | realized $ | unrealized $ | fees $ | funding $ | volume $ | maker % | trades | FA legs | SA legs | HV legs | open pos | avg OI $ | OI $-days | points | cost/point | cost per $1M vol | cost per $1k OI-day | coins |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const r of [...rows].sort((a, b) => b.pnlPct - a.pnlPct))
-    out.push(`| ${r.wallet} | ${r.venue} | ${r.id} | ${r.setup} | ${r.status} | ${money(r.startUsd)} | ${money(r.equityUsd)} | ${money(r.pnlUsd)} | ${f(r.pnlPct, 1)} | ${money(r.realizedUsd)} | ${money(r.unrealizedUsd)} | ${money(r.feesUsd)} | ${money(r.fundingUsd)} | ${f(r.volumeUsd, 0)} | ${f(r.makerPct, 0)} | ${r.trades} | ${r.faLegs} | ${r.saLegs} | ${r.openPositions} | ${f(r.avgOiUsd, 0)} | ${f(r.oiDays, 2)} | ${f(r.points, 0)} | ${money(r.costPerPoint)} | ${f(r.costPer1mVol, 0)} | ${money(r.costPer1kOiDay)} | ${r.symbols} |`);
+    out.push(`| ${r.wallet} | ${r.venue} | ${r.id} | ${r.setup} | ${r.status} | ${money(r.startUsd)} | ${money(r.equityUsd)} | ${money(r.pnlUsd)} | ${f(r.pnlPct, 1)} | ${money(r.realizedUsd)} | ${money(r.unrealizedUsd)} | ${money(r.feesUsd)} | ${money(r.fundingUsd)} | ${f(r.volumeUsd, 0)} | ${f(r.makerPct, 0)} | ${r.trades} | ${r.faLegs} | ${r.saLegs} | ${r.hvLegs} | ${r.openPositions} | ${f(r.avgOiUsd, 0)} | ${f(r.oiDays, 2)} | ${f(r.points, 0)} | ${money(r.costPerPoint)} | ${f(r.costPer1mVol, 0)} | ${money(r.costPer1kOiDay)} | ${r.symbols} |`);
   return out.join("\n") + "\n";
 }
 
 export function renderCsv(rows: LedgerRow[]) {
-  const cols: (keyof LedgerRow)[] = ["wallet", "venue", "id", "strategy", "setup", "status", "startUsd", "equityUsd", "pnlUsd", "pnlPct", "realizedUsd", "unrealizedUsd", "feesUsd", "fundingUsd", "volumeUsd", "makerPct", "trades", "faLegs", "saLegs", "didFundingArb", "didSpreadArb", "openPositions", "avgOiUsd", "oiDays", "points", "costPerPoint", "costPer1mVol", "costPer1kOiDay", "symbols"];
+  const cols: (keyof LedgerRow)[] = ["wallet", "venue", "id", "suite", "strategy", "setup", "status", "startUsd", "equityUsd", "pnlUsd", "pnlPct", "realizedUsd", "unrealizedUsd", "feesUsd", "fundingUsd", "volumeUsd", "makerPct", "trades", "faLegs", "saLegs", "hvLegs", "didFundingArb", "didSpreadArb", "didHedgedVolume", "openPositions", "avgOiUsd", "oiDays", "points", "costPerPoint", "costPer1mVol", "costPer1kOiDay", "symbols"];
   const esc = (v: unknown) => { const s = v === null || v === undefined ? "" : typeof v === "number" ? (Number.isFinite(v) ? String(Math.round(v * 1e4) / 1e4) : "") : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n") + "\n";
 }
@@ -151,6 +152,7 @@ async function readActivity(dir: string) {
     if (!String(o.reason ?? "").startsWith("open")) return;
     if (o.strategy === "funding_arb") get(String(o.accountId)).faOpens++;
     if (o.strategy === "spread_arb") get(String(o.accountId)).saOpens++;
+    if (o.strategy === "hedged_volume") { const a = get(String(o.accountId)); a.hvOpens = (a.hvOpens ?? 0) + 1; }
   });
   return m;
 }

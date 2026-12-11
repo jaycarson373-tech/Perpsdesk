@@ -66,7 +66,7 @@ export class BasisHistory {
 
 export interface SpreadScanOptions { basis?: BasisHistory; markets?: MarketSnapshot[]; now?: number }
 
-const RWA_VENUES = new Set(["tradexyz", "ondo"]);
+const RWA_VENUES = new Set(["tradexyz", "ondo", "qfex", "entropy"]);
 
 /** Cross-venue price gaps: buy where the ask is lowest, sell where the bid is highest. */
 export function scanSpreadArb(books: OrderBook[], opts: SpreadScanOptions = {}): SpreadArbOpportunity[] {

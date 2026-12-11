@@ -8,7 +8,7 @@ import { underlyingOpen } from "./sessions.js";
  * Venues whose unlabelled markets are real-world assets. Ondo also lists ~18 crypto perps (BTC, ETH, SOL, HYPE...),
  * which it labels, so a snapshot's own assetClass wins over the venue default.
  */
-const RWA_VENUES = new Set(["tradexyz", "ondo"]);
+const RWA_VENUES = new Set(["tradexyz", "ondo", "qfex", "entropy"]);
 
 export interface FundingArbOpportunity {
   symbol: string;

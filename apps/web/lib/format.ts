@@ -42,4 +42,5 @@ export const strategyLabel: Record<string, string> = {
   spread_arb: "spread arb",
   market_making: "market making",
   fsvo: "FSVZO",
+  hedged_volume: "hedged volume",
 };

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { loadAccounts, resolveActive, type AccountStatus } from "./accounts/accounts.js";
+import { loadAccounts, resolveActive, suiteOf, variantLabel, type AccountStatus } from "./accounts/accounts.js";
 import { CONFIG, VENUES, type Timeframe } from "./config.js";
 import { Ledger, type AccountBook } from "./exec/ledger.js";
 import { checkRisk, paperExecute, paperMakerFill, type RiskContext } from "./exec/executor.js";
@@ -14,6 +14,7 @@ import { execCost, type ExecCost } from "./strategies/execCost.js";
 import { actionableFundingArb, scanFundingArb, type FundingArbOpportunity } from "./strategies/fundingArb.js";
 import { FundingHistory } from "./strategies/fundingHistory.js";
 import { computeQuotes, defaultMMParams, MMState, postSide, stepSide, type Quotes, type RestingSide } from "./strategies/marketMaker.js";
+import { scanHedgedVolume, type HedgedVolumeOpp, type HvStyle } from "./strategies/hedgedVolume.js";
 import { actionableSpreadArb, BasisHistory, scanSpreadArb, type SpreadArbOpportunity } from "./strategies/spreadArb.js";
 import type { MarketSnapshot, OrderBook, OrderIntent, Side, VenueAdapter } from "./types.js";
 
@@ -28,6 +29,10 @@ export function fsvoSpecOf(a: { variant: { timeframe?: string; htf?: string; col
 }
 
 interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number; negSince?: number }
+interface HvPair { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; openedAt: number; holdMin: number; style: HvStyle; makerLeg?: "long" | "short"; estCostPer1m: number }
+type HvPending = HvPair & { phase: "open" | "close"; rest: RestingSide; placedAt: number };
+/** Estimated $ per $1M of desk volume for an opportunity held `holdMin` (scanned at 1h of funding). */
+export const hvCostAt = (o: Pick<HedgedVolumeOpp, "feeBps" | "spreadBps" | "fundingBps">, holdMin: number) => (o.feeBps + o.spreadBps - (o.fundingBps * holdMin) / 60) * 25;
 interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
 
 /** Ticks a FSVO limit order rests (re-pegged to the touch each tick) before it crosses instead. 6 x 5s = 30s. */
@@ -46,6 +51,10 @@ export class Desk {
   accounts: AccountStatus[] = [];
   fundingPairs: FundingPair[] = [];
   spreadPairs: SpreadPair[] = [];
+  /** Hedged volume (Atoma model): open long/short pairs, resting maker legs, and the ranked cost-per-$1M scan. */
+  hvPairs: HvPair[] = [];
+  hvPending: HvPending[] = [];
+  hvOpps: HedgedVolumeOpp[] = [];
   /** Each MM account's resting quotes: one bid and one ask, with our place in the queue. */
   quotes = new Map<string, { symbol: string; q: Quotes; bid?: RestingSide; ask?: RestingSide }>();
   /** Tape state (volatility, recent mids, last fill) per venue:symbol, for the "as" market maker. */
@@ -73,9 +82,10 @@ export class Desk {
     const saved = readJson<Record<string, AccountBook>>("ledger", {});
     for (const [k, v] of Object.entries(saved)) this.ledger.books.set(k, v);
     // Open arb pairs survive restarts; without this the desk re-entered on every boot on top of live legs.
-    const pairs = readJson<{ funding?: FundingPair[]; spread?: SpreadPair[] }>("pairs", {});
+    const pairs = readJson<{ funding?: FundingPair[]; spread?: SpreadPair[]; hedged?: HvPair[] }>("pairs", {});
     this.fundingPairs = pairs.funding ?? [];
     this.spreadPairs = pairs.spread ?? [];
+    this.hvPairs = pairs.hedged ?? [];
   }
 
   /** Account equity now: capital + realized + unrealized + funding - fees. */
@@ -95,12 +105,14 @@ export class Desk {
     const has = (acct: string, sym: string) => Math.abs(this.ledger.position(acct, sym).sizeBase) > 0;
     this.fundingPairs = this.fundingPairs.filter((p) => has(p.shortAcct, p.symbol) || has(p.longAcct, p.symbol));
     this.spreadPairs = this.spreadPairs.filter((p) => has(p.buyAcct, p.symbol) || has(p.sellAcct, p.symbol));
+    this.hvPairs = this.hvPairs.filter((p) => has(p.longAcct, p.symbol) || has(p.shortAcct, p.symbol));
     const covered = new Set([
+      ...this.hvPairs.flatMap((p) => [`${p.longAcct}:${p.symbol}`, `${p.shortAcct}:${p.symbol}`]),
       ...this.fundingPairs.flatMap((p) => [`${p.shortAcct}:${p.symbol}`, `${p.longAcct}:${p.symbol}`]),
       ...this.spreadPairs.flatMap((p) => [`${p.buyAcct}:${p.symbol}`, `${p.sellAcct}:${p.symbol}`]),
     ]);
     for (const a of active) {
-      if (a.strategy !== "funding_arb" && a.strategy !== "spread_arb") continue;
+      if (a.strategy !== "funding_arb" && a.strategy !== "spread_arb" && a.strategy !== "hedged_volume") continue;
       for (const [sym, pos] of Object.entries(this.ledger.book(a.id).positions)) {
         if (!pos.sizeBase || covered.has(`${a.id}:${sym}`) || !this.markOf(a.venue, sym)) continue;
         const ok = await this.market(a.id, a.venue, sym, pos.sizeBase > 0 ? "sell" : "buy", Math.abs(pos.sizeBase), a.strategy, "reconcile: orphan leg (no open pair)", true);
@@ -168,12 +180,23 @@ export class Desk {
       if (a.id === accountId || a.venue !== venue) continue;
       const q = this.quotes.get(a.id);
       if (q?.symbol === symbol) { this.quotes.delete(a.id); this.log(`pulled ${a.id} ${symbol} quotes so ${accountId} can trade`); }
+      // A resting post-only leg of another of Jay's accounts on this venue counts too: we could fill against it.
+      const rest = this.restingLegs().find((r) => r.accountId === a.id && r.symbol === symbol && r.side !== side);
+      if (rest) return `self-trade guard: ${a.id} is resting a ${rest.side} on ${symbol} on ${venue}`;
       if (reduceOnly) continue;
       const other = this.ledger.position(a.id, symbol).sizeBase;
       if ((side === "buy" && other < 0) || (side === "sell" && other > 0))
         return `self-trade guard: ${a.id} is ${other > 0 ? "long" : "short"} ${symbol} on ${venue}`;
     }
     return null;
+  }
+
+  /** Post-only legs resting right now (funding-arb entries and hedged-volume opens/closes), per account. */
+  private restingLegs(): { accountId: string; symbol: string; side: Side }[] {
+    return [
+      ...this.fundingPending.map((p) => ({ accountId: p.makerLeg === "short" ? p.shortAcct : p.longAcct, symbol: p.symbol, side: p.rest.side })),
+      ...this.hvPending.map((p) => ({ accountId: p.makerLeg === "short" ? p.shortAcct : p.longAcct, symbol: p.symbol, side: p.rest.side })),
+    ];
   }
 
   /**
@@ -253,6 +276,7 @@ export class Desk {
     this.fundingOpps = scanFundingArb(this.markets, { history: this.fundingHistory, costs });
     this.basis.record(this.books);
     this.spreadOpps = scanSpreadArb(this.books, { basis: this.basis, markets: this.markets });
+    await this.scanHedged(active);
 
     // 4. Funding accrual on open positions, by wall time since the last accrual. A paper desk that was down for an hour
     // still held its legs for that hour; the gap is paid at the recorded average rate (venue history fills the gap).
@@ -274,12 +298,13 @@ export class Desk {
       if (!this.reconciled) await this.reconcile(active);
       await this.runFundingArb(active, prevBooks);
       await this.runSpreadArb(active);
+      await this.runHedgedVolume(active, prevBooks);
       this.runMarketMaking(active, prevBooks);
       await this.runFsvo(active);
     }
 
     writeJson("ledger", Object.fromEntries(this.ledger.books));
-    writeJson("pairs", { funding: this.fundingPairs, spread: this.spreadPairs });
+    writeJson("pairs", { funding: this.fundingPairs, spread: this.spreadPairs, hedged: this.hvPairs });
     if (this.tickCount % 12 === 0) writeJson("funding_history", this.fundingHistory.toJSON());
     if (this.tickCount % 60 === 0) this.optimizer.maybeRun();
   }
@@ -415,6 +440,150 @@ export class Desk {
       const ok = await this.market(hacct, hv, p.symbol, hside, p.rest.size, "funding_arb", `${why} (hedge)`);
       if (!ok) { await this.market(macct, mv, p.symbol, p.rest.side === "buy" ? "sell" : "buy", p.rest.size, "funding_arb", "unwind: hedge leg failed", true); continue; }
       this.fundingPairs.push({ symbol: p.symbol, shortAcct: p.shortAcct, longAcct: p.longAcct, shortVenue: p.shortVenue, longVenue: p.longVenue, openedAt: Date.now() });
+    }
+  }
+
+  /**
+   * Hedged volume scan: coins listed on 2+ of the venues our hedged-volume accounts are on, most liquid first, plus any
+   * coin we already hold. One book per venue per coin, costs at the largest leg size, then every venue pair ranked by
+   * cost per $1M (strategies/hedgedVolume.ts).
+   */
+  private async scanHedged(active: AccountStatus[]) {
+    const hv = active.filter((a) => a.strategy === "hedged_volume");
+    if (!hv.length) { this.hvOpps = []; return; }
+    const venues = new Set(hv.map((a) => a.venue));
+    const ms = this.markets.filter((m) => venues.has(m.venue));
+    const by = new Map<string, MarketSnapshot[]>();
+    for (const m of ms) (by.get(m.symbol) ?? by.set(m.symbol, []).get(m.symbol)!).push(m);
+    const top = [...by.entries()].filter(([, xs]) => xs.length >= 2)
+      .map(([s, xs]) => ({ s, v2: xs.map((m) => m.volume24hUsd ?? 0).sort((a, b) => b - a)[1] }))
+      .sort((a, b) => b.v2 - a.v2).slice(0, CONFIG.hedgedVolume.maxSymbols).map((x) => x.s);
+    const want = new Set([...top, ...this.hvPairs.map((p) => p.symbol), ...this.hvPending.map((p) => p.symbol)]);
+    await Promise.all(ms.filter((m) => want.has(m.symbol)).map((m) => this.getBook(m.venue, m.symbol)));
+    const legUsd = Math.max(...hv.map((a) => a.variant.sizeUsd * a.variant.leverage));
+    const costs = new Map<string, ExecCost>();
+    for (const b of this.books) if (venues.has(b.venue) && want.has(b.symbol)) { const c = execCost(b, legUsd); if (c) costs.set(`${b.venue}:${b.symbol}`, c); }
+    this.hvOpps = scanHedgedVolume(ms.filter((m) => want.has(m.symbol)), { costs, holdHours: 1, legUsd, noMaker: NO_MAKER_VENUES, minVolume24hUsd: CONFIG.hedgedVolume.minVolume24hUsd });
+  }
+
+  /** Both legs of a hedged-volume pair at market, reduce-only, and forget the pair. */
+  private async hvCloseAtMarket(p: HvPair, why: string) {
+    const lz = Math.abs(this.ledger.position(p.longAcct, p.symbol).sizeBase);
+    const sz = Math.abs(this.ledger.position(p.shortAcct, p.symbol).sizeBase);
+    if (lz) await this.market(p.longAcct, p.longVenue, p.symbol, "sell", lz, "hedged_volume", why, true);
+    if (sz) await this.market(p.shortAcct, p.shortVenue, p.symbol, "buy", sz, "hedged_volume", why, true);
+    const same = (x: HvPair) => x.symbol === p.symbol && x.longAcct === p.longAcct && x.shortAcct === p.shortAcct;
+    this.hvPairs = this.hvPairs.filter((x) => !same(x));
+    this.hvPending = this.hvPending.filter((x) => !same(x));
+  }
+
+  /**
+   * Hedged volume (the Atoma model): each wallet pairs two of its own accounts on different venues, long the cheapest
+   * coin on one and short it on the other at equal size, holds for the account's holdMin, closes, and goes again.
+   * maker-taker: one leg rests post-only at the touch (open and close), the other hedges at market when it fills.
+   */
+  private async runHedgedVolume(active: AccountStatus[], prevBooks: OrderBook[]) {
+    const hv = active.filter((a) => a.strategy === "hedged_volume");
+    await this.workHvPending(prevBooks);
+
+    // Close pairs whose hold is up.
+    for (const p of [...this.hvPairs]) {
+      if (Date.now() - p.openedAt < p.holdMin * 60_000) continue;
+      if (this.hvPending.some((x) => x.phase === "close" && x.symbol === p.symbol && x.longAcct === p.longAcct && x.shortAcct === p.shortAcct)) continue;
+      if (p.style === "maker-taker" && p.makerLeg) {
+        const [acct, mv, side] = p.makerLeg === "long" ? [p.longAcct, p.longVenue, "sell" as Side] : [p.shortAcct, p.shortVenue, "buy" as Side];
+        const size = Math.abs(this.ledger.position(acct, p.symbol).sizeBase);
+        const book = await this.getBook(mv, p.symbol);
+        if (size > 0 && book?.bids[0] && book.asks[0]) {
+          const touch = side === "sell" ? book.asks[0][0] : book.bids[0][0];
+          this.hvPending.push({ ...p, phase: "close", rest: postSide(book, side, touch, size), placedAt: Date.now() });
+          continue;
+        }
+      }
+      await this.hvCloseAtMarket(p, `close: hold ${p.holdMin}m done`);
+    }
+
+    // Open: cheapest pairs first, two idle accounts of the same wallet on the two venues, within the account's cost cap.
+    const busy = new Set([...this.hvPairs, ...this.hvPending].flatMap((p) => [p.longAcct, p.shortAcct]));
+    for (const o of this.hvOpps) {
+      if (!o.ok) break; // sorted: tradeable first
+      const longs = hv.filter((a) => a.venue === o.longVenue && !busy.has(a.id));
+      const pick = longs.map((l) => ({ l, s: hv.find((s) => s.venue === o.shortVenue && s.wallet === l.wallet && !busy.has(s.id)) }))
+        .find(({ l, s }) => s && (l.variant.hvStyle ?? "maker-taker") === o.style && hvCostAt(o, l.variant.holdMin ?? 60) <= (l.variant.maxCostPer1m ?? 30));
+      if (!pick?.s) continue;
+      const { l, s } = pick as { l: AccountStatus; s: AccountStatus };
+      const lm = this.markOf(o.longVenue, o.symbol), sm = this.markOf(o.shortVenue, o.symbol);
+      if (!lm || !sm) continue;
+      const legUsd = Math.min(l.variant.sizeUsd * l.variant.leverage, s.variant.sizeUsd * s.variant.leverage, CONFIG.risk.maxNotionalPerAccountUsd * 0.98);
+      const size = legUsd / lm.markPx;
+      if (!(size > 0)) continue;
+      if (this.preflight([{ accountId: l.id, venue: o.longVenue, symbol: o.symbol, side: "buy", sizeBase: size, px: lm.markPx }, { accountId: s.id, venue: o.shortVenue, symbol: o.symbol, side: "sell", sizeBase: size, px: sm.markPx }])) continue;
+      const holdMin = l.variant.holdMin ?? 60;
+      const est = hvCostAt(o, holdMin);
+      const base: HvPair = { symbol: o.symbol, longAcct: l.id, shortAcct: s.id, longVenue: o.longVenue, shortVenue: o.shortVenue, openedAt: Date.now(), holdMin, style: o.style, makerLeg: o.makerLeg, estCostPer1m: est };
+      if (o.style === "maker-taker" && o.makerLeg) {
+        const mv = o.makerLeg === "long" ? o.longVenue : o.shortVenue;
+        const book = await this.getBook(mv, o.symbol);
+        if (!book?.bids[0] || !book.asks[0]) continue;
+        const side: Side = o.makerLeg === "long" ? "buy" : "sell";
+        const rest = postSide(book, side, side === "buy" ? book.bids[0][0] : book.asks[0][0], size);
+        this.hvPending.push({ ...base, phase: "open", rest, placedAt: Date.now() });
+        this.log(`hedged volume ${o.symbol} ${o.longVenue}/${o.shortVenue}: resting ${o.makerLeg} leg on ${mv} @ ${rest.px.toPrecision(6)} (est $${est.toFixed(0)}/1M)`);
+      } else {
+        const why = `open: est $${est.toFixed(0)}/1M, hold ${holdMin}m`;
+        const ok1 = await this.market(l.id, o.longVenue, o.symbol, "buy", size, "hedged_volume", why);
+        const ok2 = ok1 && (await this.market(s.id, o.shortVenue, o.symbol, "sell", size, "hedged_volume", why));
+        if (ok1 && !ok2) await this.market(l.id, o.longVenue, o.symbol, "sell", size, "hedged_volume", "unwind: hedge leg failed", true);
+        if (!(ok1 && ok2)) continue;
+        this.hvPairs.push(base);
+      }
+      busy.add(l.id).add(s.id);
+    }
+  }
+
+  /** Resting hedged-volume legs: re-peg to the touch, time out, and on a fill hedge (open) or close (close) the other leg. */
+  private async workHvPending(prevBooks: OrderBook[]) {
+    for (const p of [...this.hvPending]) {
+      const drop = () => { this.hvPending = this.hvPending.filter((x) => x !== p); };
+      const mv = p.makerLeg === "short" ? p.shortVenue : p.longVenue;
+      const macct = p.makerLeg === "short" ? p.shortAcct : p.longAcct;
+      const closing = p.phase === "close";
+      if (Date.now() - p.placedAt > CONFIG.hedgedVolume.pendingTimeoutMin * 60_000) {
+        drop();
+        if (closing) await this.hvCloseAtMarket(p, "close: maker leg did not fill, crossing");
+        else this.log(`hedged volume ${p.symbol}: resting entry on ${mv} timed out, cancelled`);
+        continue;
+      }
+      const prev = prevBooks.find((b) => b.venue === mv && b.symbol === p.symbol), next = await this.getBook(mv, p.symbol);
+      if (!prev || !next?.bids[0] || !next.asks[0]) continue;
+      const st = stepSide(p.rest, prev, next);
+      if (!st.filled) {
+        const touch = p.rest.side === "sell" ? next.asks[0][0] : next.bids[0][0];
+        p.rest = touch === st.r.px ? st.r : postSide(next, st.r.side, touch, st.r.size);
+        continue;
+      }
+      drop();
+      const why = closing ? `close: hold ${p.holdMin}m done (maker leg)` : `open: est $${p.estCostPer1m.toFixed(0)}/1M, hold ${p.holdMin}m (maker leg)`;
+      const conflict = this.selfTradeConflict(macct, mv, p.symbol, p.rest.side, closing);
+      const r = conflict ? { ok: false, reason: conflict } : paperMakerFill({ idempotencyKey: randomUUID(), accountId: macct, venue: mv, symbol: p.symbol, side: p.rest.side, sizeBase: p.rest.size, type: "limit", limitPx: p.rest.px, reduceOnly: closing, strategy: "hedged_volume", reason: why }, p.rest.px, this.riskCtx());
+      if (!r.ok) {
+        this.log(`✗ ${macct} hedged volume maker fill blocked: ${r.reason}`);
+        if (closing) await this.hvCloseAtMarket(p, "close: maker leg blocked, crossing");
+        continue;
+      }
+      this.log(`✓ ${macct} ${p.rest.side} ${p.symbol} @ ${p.rest.px.toPrecision(6)} (${why})`);
+      const [hacct, hv] = p.makerLeg === "short" ? [p.longAcct, p.longVenue] : [p.shortAcct, p.shortVenue];
+      if (closing) {
+        const hz = this.ledger.position(hacct, p.symbol).sizeBase;
+        if (hz) await this.market(hacct, hv, p.symbol, hz > 0 ? "sell" : "buy", Math.abs(hz), "hedged_volume", "close: hedge leg", true);
+        this.hvPairs = this.hvPairs.filter((x) => !(x.symbol === p.symbol && x.longAcct === p.longAcct && x.shortAcct === p.shortAcct));
+        continue;
+      }
+      const hside: Side = p.makerLeg === "short" ? "buy" : "sell";
+      const ok = await this.market(hacct, hv, p.symbol, hside, p.rest.size, "hedged_volume", `${why.replace(" (maker leg)", "")} (hedge)`);
+      if (!ok) { await this.market(macct, mv, p.symbol, p.rest.side === "buy" ? "sell" : "buy", p.rest.size, "hedged_volume", "unwind: hedge leg failed", true); continue; }
+      const { phase: _phase, rest: _rest, placedAt: _placed, ...pair } = p;
+      this.hvPairs.push({ ...pair, openedAt: Date.now() });
     }
   }
 
@@ -638,7 +807,7 @@ export class Desk {
       const net = b.realizedPnlUsd + unrealized + b.fundingUsd - b.feesUsd;
       const points = pts.get(a.id);
       return {
-        id: a.id, wallet: a.wallet, venue: a.venue, strategy: a.strategy, variant: a.variant, active: a.active, blockedReason: a.blockedReason,
+        id: a.id, wallet: a.wallet, venue: a.venue, strategy: a.strategy, suite: suiteOf(a), setup: variantLabel(a), variant: a.variant, active: a.active, blockedReason: a.blockedReason,
         mode: mode.requested, effectiveMode: a.active ? mode.effective : "off", modeReason: mode.reason,
         capitalUsd: a.capitalUsd, equityUsd: a.capitalUsd + net, dayPnlUsd: b.dayPnlUsd,
         pointsWeek: points ?? null,
@@ -663,6 +832,9 @@ export class Desk {
       spreadOpps: this.spreadOpps.slice(0, 30),
       fundingPairs: this.fundingPairs,
       spreadPairs: this.spreadPairs,
+      hedgedOpps: this.hvOpps.filter((o) => o.ok).slice(0, 30),
+      hedgedPairs: this.hvPairs,
+      hedgedPending: this.hvPending.map((p) => ({ symbol: p.symbol, longAcct: p.longAcct, shortAcct: p.shortAcct, longVenue: p.longVenue, shortVenue: p.shortVenue, phase: p.phase, makerLeg: p.makerLeg, px: p.rest.px, placedAt: p.placedAt, estCostPer1m: p.estCostPer1m })),
       fsvo: this.signals.matrix(),
       accounts,
       events: this.events.slice(0, 80),

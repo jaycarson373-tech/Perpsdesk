@@ -227,7 +227,7 @@ function accountsGrid(): DemoAccount[] {
   return out;
 }
 
-const EDGE_BPS: Record<StrategyFamily, [number, number]> = { funding_arb: [-1.2, 0.4], spread_arb: [-0.4, 2.8], market_making: [0.2, 2.8], fsvo: [-6, 10] };
+const EDGE_BPS: Record<StrategyFamily, [number, number]> = { funding_arb: [-1.2, 0.4], spread_arb: [-0.4, 2.8], market_making: [0.2, 2.8], fsvo: [-6, 10], hedged_volume: [-0.3, 0.1] };
 
 function pairsFor(accts: DemoAccount[], opps: FundingArbOpportunity[], now: number) {
   const fa = accts.filter((a) => a.active && a.strategy === "funding_arb");

@@ -10,7 +10,7 @@ export const Account = z.object({
   wallet: z.string(), // wallet label, e.g. "w03" — never a key
   address: z.string().optional(), // public address
   venue: z.string(),
-  strategy: z.enum(["funding_arb", "spread_arb", "market_making", "fsvo"]),
+  strategy: z.enum(["funding_arb", "spread_arb", "market_making", "fsvo", "hedged_volume"]),
   variant: z.object({
     timeframe: z.string().optional(), // fsvo: "1m".."4h" | "confluence"
     orderStyle: z.enum(["market", "limit"]).default("market"),
@@ -52,6 +52,12 @@ export const Account = z.object({
     minNetBps: z.number().optional(),
     /** spread_arb: close after this many minutes even if the gap hasn't converged. */
     maxHoldMin: z.number().positive().optional(),
+    /** hedged_volume: "maker-taker" = one leg rests post-only, the other hedges at market on fill; "taker" = both at market. */
+    hvStyle: z.enum(["taker", "maker-taker"]).optional(),
+    /** hedged_volume: hold each hedged pair this many minutes, then close and go again. */
+    holdMin: z.number().positive().optional(),
+    /** hedged_volume: only trade pairs whose estimated cost is at or under this many $ per $1M of volume. */
+    maxCostPer1m: z.number().optional(),
     note: z.string().optional(),
   }),
   capitalUsd: z.number().default(100),
@@ -133,6 +139,7 @@ export function variantLabel(a: { strategy: string; variant: Partial<Account["va
     return `fsvo ${v.timeframe}${v.htf ? ` while ${v.htf}` : ""} ${v.colour} L${v.fsvoLength ?? 14}/H${v.harmonics ?? 4}${v.stopPct ? ` stop${v.stopPct}%` : ""}${(v.confirm ?? 1) > 1 ? ` confirm${v.confirm}` : ""}${v.longOnly ? " long-only" : ""}`;
   if (a.strategy === "funding_arb" && v.minNetApr !== undefined)
     return `funding_arb ${v.entry ?? "taker"} min${Math.round(v.minNetApr * 100)}% exit${v.exitAfterHours ?? 6}h lev${v.leverage}`;
+  if (a.strategy === "hedged_volume") return `hedged_volume ${v.hvStyle ?? "maker-taker"} hold${v.holdMin ?? 60}m max$${v.maxCostPer1m ?? 30}/1M`;
   if (a.strategy === "spread_arb" && v.minNetBps !== undefined) return `spread_arb min${v.minNetBps}bp hold${v.maxHoldMin ?? 60}m`;
   if (a.strategy === "fsvo") return `fsvo ${v.timeframe ?? "confluence"} ${v.orderStyle}${v.htf ? ` +${v.htf} filter` : ""}${v.stopPct ? ` stop${v.stopPct}%` : ""}`;
   if (a.strategy === "market_making" && v.mmModel === "as")
@@ -140,6 +147,48 @@ export function variantLabel(a: { strategy: string; variant: Partial<Account["va
   if (a.strategy === "funding_arb") return `funding_arb ${v.entry ?? "taker"}`;
   if (a.strategy === "market_making") return `mm ${v.halfSpreadBps ?? "default"}bp${v.skewBps !== undefined ? ` skew${v.skewBps}` : ""}${v.biasBps !== undefined ? ` bias${v.biasBps}` : ""}`;
   return a.strategy;
+}
+
+/** Which product suite an account belongs to (dashboard / ledger grouping). */
+export const RWA_SUITE_VENUES = ["lighterrh", "qfex", "entropy", "tradexyz"];
+export function suiteOf(a: { strategy: string; venue: string }): string {
+  if (a.strategy === "market_making") return "MM suite (Vesper-style)";
+  if (a.strategy === "funding_arb") return "Funding suite (Atoma-style)";
+  if (a.strategy === "hedged_volume") return RWA_SUITE_VENUES.includes(a.venue) ? "RWA / Robinhood suite (hedged volume)" : "Hedged volume suite";
+  if (a.strategy === "spread_arb") return "Spread arb";
+  if (a.strategy === "fsvo") return "FSVO";
+  return a.strategy;
+}
+
+/** 10 hedged-volume setups, one per wallet (all of a wallet's suite accounts share it, so a pair's setup is unambiguous). */
+export const HV_VARIANTS: Partial<Account["variant"]>[] = [
+  { hvStyle: "maker-taker", holdMin: 60, maxCostPer1m: 25 },
+  { hvStyle: "maker-taker", holdMin: 15, maxCostPer1m: 25 },
+  { hvStyle: "maker-taker", holdMin: 240, maxCostPer1m: 25 },
+  { hvStyle: "maker-taker", holdMin: 60, maxCostPer1m: 60 },
+  { hvStyle: "taker", holdMin: 60, maxCostPer1m: 60 },
+  { hvStyle: "taker", holdMin: 15, maxCostPer1m: 100 },
+  { hvStyle: "maker-taker", holdMin: 30, maxCostPer1m: 15 },
+  { hvStyle: "maker-taker", holdMin: 480, maxCostPer1m: 40 },
+  { hvStyle: "taker", holdMin: 240, maxCostPer1m: 60 },
+  { hvStyle: "maker-taker", holdMin: 60, maxCostPer1m: 10 },
+];
+
+/**
+ * The RWA / Robinhood suite (Atoma's pairs): 10 wallets x Lighter RH, QFEX, Entropy, trade.xyz, all hedged volume.
+ * Each wallet pairs its own accounts (QFEX vs Lighter RH, trade.xyz vs Lighter RH, Entropy vs Lighter RH, ...) on the
+ * cheapest coin per $1M, long one venue and short the other, so price risk cancels and two of Jay's accounts never
+ * hold opposite sides on the same venue.
+ */
+export function generateRwaSuite(capitalUsd = 200, wallets = 10, venues = RWA_SUITE_VENUES): Account[] {
+  const out: Account[] = [];
+  for (let w = 1; w <= wallets; w++) {
+    const wallet = `w${String(w).padStart(2, "0")}`;
+    const v = HV_VARIANTS[(w - 1) % HV_VARIANTS.length];
+    for (const venue of venues)
+      out.push({ id: `${wallet}-${venue}`, wallet, venue, strategy: "hedged_volume", variant: { orderStyle: "limit", leverage: 2, sizeUsd: 100, ...v }, capitalUsd, enabled: true });
+  }
+  return out;
 }
 
 /** Jay's priority venues with adapters (Variational has none yet): one account per wallet on each. */

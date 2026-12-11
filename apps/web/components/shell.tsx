@@ -12,6 +12,7 @@ const NAV = [
   { href: "/", label: "Overview", short: "Overview" },
   { href: "/wallets", label: "Wallets", short: "Wallets" },
   { href: "/opportunities", label: "Opportunities", short: "Opps" },
+  { href: "/suites", label: "Suites", short: "Suites" },
   { href: "/accounts", label: "Accounts", short: "Accounts" },
   { href: "/fsvzo", label: "FSVZO signals", short: "FSVZO" },
   { href: "/points", label: "Points", short: "Points" },

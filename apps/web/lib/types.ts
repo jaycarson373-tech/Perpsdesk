@@ -3,8 +3,8 @@
 
 export const TIMEFRAMES = ["1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "3h", "4h"] as const;
 export type Timeframe = (typeof TIMEFRAMES)[number];
-export type StrategyFamily = "funding_arb" | "spread_arb" | "market_making" | "fsvo";
-export const STRATEGIES: StrategyFamily[] = ["funding_arb", "spread_arb", "market_making", "fsvo"];
+export type StrategyFamily = "funding_arb" | "spread_arb" | "market_making" | "fsvo" | "hedged_volume";
+export const STRATEGIES: StrategyFamily[] = ["funding_arb", "spread_arb", "market_making", "fsvo", "hedged_volume"];
 
 export interface FundingArbOpportunity {
   symbol: string;
@@ -47,6 +47,15 @@ export interface SpreadArbOpportunity {
   mode: "profit" | "points" | null;
 }
 
+/** apps/worker/src/strategies/hedgedVolume.ts HedgedVolumeOpp (the fields the dashboard shows). */
+export interface HedgedVolumeOpp {
+  symbol: string; longVenue: string; shortVenue: string; style: "taker" | "maker-taker"; makerLeg?: "long" | "short";
+  feeBps: number; spreadBps: number; fundingBps: number; netCostBps: number; costPer1m: number; basisBps: number;
+  minDepthUsd: number; minVolume24hUsd: number; rwa: boolean; ok: boolean;
+}
+export interface HedgedPair { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; openedAt: number; holdMin: number; style: string; makerLeg?: string; estCostPer1m: number }
+export interface HedgedPending { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; phase: "open" | "close"; makerLeg?: string; px: number; placedAt: number; estCostPer1m: number }
+
 export interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number }
 export interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
 
@@ -65,6 +74,9 @@ export interface AccountRow {
   wallet: string;
   venue: string;
   strategy: StrategyFamily;
+  /** Product suite (worker accounts.ts suiteOf) and a one-line setup label (variantLabel). Older workers omit them. */
+  suite?: string;
+  setup?: string;
   variant: AccountVariant;
   active: boolean;
   blockedReason?: string;
@@ -108,6 +120,9 @@ export interface DeskState {
   spreadOpps: SpreadArbOpportunity[];
   fundingPairs: FundingPair[];
   spreadPairs: SpreadPair[];
+  hedgedOpps?: HedgedVolumeOpp[];
+  hedgedPairs?: HedgedPair[];
+  hedgedPending?: HedgedPending[];
   fsvo: FsvoRow[];
   accounts: AccountRow[];
   events: { ts: number; msg: string }[];

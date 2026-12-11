@@ -16,7 +16,8 @@
     "paper:report": "tsx src/cli/paperReport.ts report",
     "real:mm": "tsx src/cli/realMM.ts",
     "fsvo:sweep": "tsx src/cli/fsvoSweep.ts",
-    "desk:accounts": "tsx src/cli/deskAccounts.ts"
+    "desk:accounts": "tsx src/cli/deskAccounts.ts",
+    "volume:scan": "tsx src/cli/volumeScan.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

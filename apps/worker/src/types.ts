@@ -58,7 +58,7 @@ export interface Fill {
   ts: number;
 }
 
-export type StrategyFamily = "funding_arb" | "spread_arb" | "market_making" | "fsvo";
+export type StrategyFamily = "funding_arb" | "spread_arb" | "market_making" | "fsvo" | "hedged_volume";
 
 export interface VenueAdapter {
   id: VenueId;

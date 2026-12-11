@@ -66,6 +66,11 @@ export const VENUES: Record<VenueId, VenueConfig> = {
   // Popdex: UNVERIFIED. No public docs or fee endpoint (fees only reach the app over the authed account socket). Taker 0.032% as
   // reported; maker unknown, set equal to taker to stay conservative. Adapter: venues/popdex.ts.
   popdex: { id: "popdex", enabled: true, takerFee: 0.00032, makerFee: 0.00032, maxAccountsConfirmed: num(process.env.MAX_ACCTS_POPDEX, 10) },
+  // QFEX, checked 2026-12-11 (docs.qfex.com/qfex/fees.md): promo tier for life on 21 products for any account that has
+  // deposited = 0 maker / 1.5 bp taker on equities (0.6 bp indices). The adapter lists only those 21 by default.
+  qfex: { id: "qfex", enabled: true, takerFee: 0.00015, makerFee: 0, maxAccountsConfirmed: num(process.env.MAX_ACCTS_QFEX, 10) },
+  // Entropy, HIP-3 dex "io" (docs.entropy.io exchange-fees): growth mode 0.3 bp maker / 0.9 bp taker through the API.
+  entropy: { id: "entropy", enabled: true, takerFee: 0.00009, makerFee: 0.00003, maxAccountsConfirmed: num(process.env.MAX_ACCTS_ENTROPY, 10) },
 };
 
 export const CONFIG = {
@@ -129,6 +134,14 @@ export const CONFIG = {
     exitAfterHours: num(process.env.FA_EXIT_AFTER_HOURS, 6),
   },
 
+  /** Hedged volume (strategies/hedgedVolume.ts): long one venue, short another, hold, close, repeat. */
+  hedgedVolume: {
+    /** Coins checked per tick (listed on 2+ hedged-volume venues, most liquid first); each costs one book per venue. */
+    maxSymbols: num(process.env.HV_MAX_SYMBOLS, 8),
+    /** A resting maker leg that hasn't filled after this many minutes is cancelled (open) or crossed (close). */
+    pendingTimeoutMin: num(process.env.HV_PENDING_TIMEOUT_MIN, 10),
+    minVolume24hUsd: num(process.env.HV_MIN_VOL_24H, 250_000),
+  },
   spreadArb: {
     minNetBps: num(process.env.SA_MIN_NET_BPS, 3),
     closeAtBps: num(process.env.SA_CLOSE_AT_BPS, 1),

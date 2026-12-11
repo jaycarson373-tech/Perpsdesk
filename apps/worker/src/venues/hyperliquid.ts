@@ -73,3 +73,6 @@ export function createHyperliquid(opts: { id?: string; dex?: string; growthOnly?
 
 export const hyperliquid = createHyperliquid();
 export const tradexyz = createHyperliquid({ id: "tradexyz", dex: "xyz", growthOnly: true });
+/** Entropy (entropy.io): HIP-3 dex "io" on Hyperliquid, equities / ETFs / pre-IPO. Same API, tickers "io:NVDA".
+ * Growth mode on every live market but PRL: 0.3 bp maker / 0.9 bp taker via API (the website adds a 5 bp frontend fee). */
+export const entropy = createHyperliquid({ id: "entropy", dex: "io", growthOnly: true });
