@@ -49,7 +49,7 @@ Live and working from that data:
 - Extended `CL-USD` crashed the order-book parser. It now raises a clear "no orderbook" error for that symbol only.
 - Markets with a zero mark price are skipped.
 - Hedged trades (funding arb, spread arb) are now checked leg by leg before the first leg is sent. Before this, a pair whose second leg would hit a risk cap was opened and unwound every tick, paying fees twice each time.
-- A self-trade guard now blocks an order when another of Jay's accounts on the same venue holds the opposite side, or is quoting that symbol. Exits are never blocked. Market makers on the same venue pick different symbols.
+- A self-trade guard blocks an order when another of Jay's accounts on the same venue holds the opposite side. Exits are never blocked. A resting MM quote on the symbol is cancelled before the order goes out, so our accounts can never trade with each other. Each FSVO account on a venue gets its own coin, and market makers take coins no FSVO account there is using.
 
 ## Run it locally with live data (Windows PowerShell)
 

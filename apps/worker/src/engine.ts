@@ -126,6 +126,22 @@ export class Desk {
     return { ledger: this.ledger, marks: this.marksMap(), killSwitch: this.killSwitch, weeklyFeesUsd: fees - this.weekFeesStart };
   }
 
+  /**
+   * One FSVO coin per account per venue. Your rule is that no two of your accounts on a venue ever hold opposite sides,
+   * so FSVO setups on different timeframes can't share a coin there (the first one in would block the rest). Coins
+   * rotate by venue so every setup gets tested on different coins across the grid. Market makers take what is left.
+   */
+  fsvoAssignment(): Map<string, string> {
+    const out = new Map<string, string>();
+    const venueIds = [...new Set(this.accounts.map((a) => a.venue))].sort();
+    for (const [vi, venue] of venueIds.entries()) {
+      const syms = fsvoSymbols().filter((s) => this.markOf(venue, s));
+      const accts = this.accounts.filter((a) => a.active && a.strategy === "fsvo" && a.venue === venue).sort((x, y) => x.id.localeCompare(y.id));
+      accts.forEach((a, i) => { if (i < syms.length) out.set(a.id, syms[(i + vi) % syms.length]); });
+    }
+    return out;
+  }
+
   /** Venues switched on in Settings right now. */
   private liveVenues() {
     return this.venues.filter((v) => VENUES[v.id]?.enabled);
@@ -337,7 +353,7 @@ export class Desk {
         const fee = (v: string) => (NO_MAKER_VENUES.has(v) ? -1 : VENUES[v]?.takerFee ?? 0);
         const makerLeg: "short" | "long" = fee(o.shortVenue) >= fee(o.longVenue) ? "short" : "long";
         const mv = makerLeg === "short" ? o.shortVenue : o.longVenue;
-        const book = fee(mv) >= 0 ? this.bookOf(mv, o.symbol) : undefined;
+        const book = fee(mv) >= 0 ? await this.getBook(mv, o.symbol) : undefined;
         if (book?.bids[0] && book.asks[0]) {
           const rest = makerLeg === "short" ? postSide(book, "sell", book.asks[0][0], size) : postSide(book, "buy", book.bids[0][0], size);
           this.fundingPending.push({ symbol: o.symbol, shortAcct: sa.id, longAcct: la.id, shortVenue: o.shortVenue, longVenue: o.longVenue, openedAt: Date.now(), makerLeg, rest, netApr: o.netApr });
@@ -364,7 +380,7 @@ export class Desk {
     for (const p of [...this.fundingPending]) {
       const mv = p.makerLeg === "short" ? p.shortVenue : p.longVenue;
       const macct = p.makerLeg === "short" ? p.shortAcct : p.longAcct;
-      const prev = prevBooks.find((b) => b.venue === mv && b.symbol === p.symbol), next = this.bookOf(mv, p.symbol);
+      const prev = prevBooks.find((b) => b.venue === mv && b.symbol === p.symbol), next = await this.getBook(mv, p.symbol);
       const drop = () => { this.fundingPending = this.fundingPending.filter((x) => x !== p); };
       const opp = this.fundingOpps.find((o) => o.symbol === p.symbol && o.shortVenue === p.shortVenue && o.longVenue === p.longVenue);
       if (!opp || opp.mode == null) { drop(); this.log(`funding arb ${p.symbol}: resting entry cancelled (no longer qualifies)`); continue; }
@@ -427,6 +443,8 @@ export class Desk {
     const mms = active.filter((x) => x.strategy === "market_making");
     if (!mms.length) return;
     const prevOf = (venue: string, symbol: string) => prevBooks.find((b) => b.venue === venue && b.symbol === symbol);
+    const byId = new Map(this.accounts.map((x) => [x.id, x.venue]));
+    const fsvoCoins = new Set([...this.fsvoAssignment()].map(([id, s]) => `${byId.get(id)}:${s}`));
     for (const b of this.books) {
       if (!fsvoSymbols().includes(b.symbol)) continue;
       const k = `${b.venue}:${b.symbol}`;
@@ -454,7 +472,7 @@ export class Desk {
       }
       // 2. Keep working the symbol we hold inventory in; otherwise quote the first FSVZO symbol on this venue that no
       // other account of Jay's is quoting or holding there (two of our accounts quoting one book could fill each other).
-      const taken = (s: string) => this.accounts.some((o) => o.id !== a.id && o.venue === a.venue && (this.quotes.get(o.id)?.symbol === s || this.ledger.position(o.id, s).sizeBase !== 0));
+      const taken = (s: string) => fsvoCoins.has(`${a.venue}:${s}`) || this.accounts.some((o) => o.id !== a.id && o.venue === a.venue && (this.quotes.get(o.id)?.symbol === s || this.ledger.position(o.id, s).sizeBase !== 0));
       const held = cur && this.ledger.position(a.id, cur.symbol).sizeBase !== 0 ? cur.symbol : undefined;
       const symbol = held ?? fsvoSymbols().find((s) => this.bookOf(a.venue, s) && !taken(s));
       const book = symbol ? this.bookOf(a.venue, symbol) : undefined;
@@ -487,8 +505,14 @@ export class Desk {
   }
 
   private async runFsvo(active: AccountStatus[]) {
+    const assigned = this.fsvoAssignment();
     for (const a of active.filter((x) => x.strategy === "fsvo")) {
-      for (const symbol of fsvoSymbols()) {
+      // Close anything left on coins this account no longer owns (e.g. after the assignment changed).
+      for (const [sym, pos] of Object.entries(this.ledger.book(a.id).positions)) {
+        if (pos.sizeBase && sym !== assigned.get(a.id) && this.markOf(a.venue, sym))
+          await this.market(a.id, a.venue, sym, pos.sizeBase > 0 ? "sell" : "buy", Math.abs(pos.sizeBase), "fsvo", "close: coin reassigned", true);
+      }
+      for (const symbol of [assigned.get(a.id)].filter((x): x is string => !!x)) {
         const m = this.markOf(a.venue, symbol);
         if (!m) continue;
         const tf = a.variant.timeframe ?? "confluence";
@@ -519,7 +543,7 @@ export class Desk {
           if (giveBack * 100 >= a.variant.stopPct && Math.sign(cur) === dir) { tr.stoppedDir = dir; this.log(`${a.id} ${symbol} FSVO trailing stop (${(giveBack * 100).toFixed(2)}% off best)`); }
         }
         if (tr.stoppedDir !== undefined && dir === tr.stoppedDir) dir = 0;
-        const target = (dir * a.variant.sizeUsd * a.variant.leverage) / fsvoSymbols().length / m.markPx;
+        const target = (dir * a.variant.sizeUsd * a.variant.leverage) / m.markPx;
         const delta = target - cur;
         const reducing = Math.abs(target) < Math.abs(cur) && (target === 0 || Math.sign(target) === Math.sign(cur));
         const why = `FSVO ${tf} -> ${dir > 0 ? "long" : dir < 0 ? "short" : tr.stoppedDir !== undefined ? "flat (stopped)" : "flat"}`;

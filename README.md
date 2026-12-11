@@ -107,8 +107,8 @@ Worker (`apps/worker`, see `.env.example` for all). Strategy and risk values her
 | `FARM_VENUES`, `POINTS_MAX_COST_APR`, `POINTS_MAX_COST_BPS`, `POINTS_ROTATE_HOURS` | empty, `0.1`, `3`, `0` | Points mode. |
 | `FA_LEG_NOTIONAL_USD`, `FA_MIN_NET_APR`, `FA_HOLD_HOURS`, `FA_MAX_PRICE_GAP`, `FA_MAX_PAIRS` | `150`, `0.15`, `72`, `0.02`, `10` | Funding arb. |
 | `SA_MIN_NET_BPS`, `SA_CLOSE_AT_BPS`, `SA_MAX_HOLD_MIN` | `3`, `1`, `60` | Spread arb. |
-| `MAX_BOOK_SYMBOLS` | `8` | Order books fetched per venue per tick. |
-| `FSVO_SYMBOLS` | `BTC,ETH,SOL` | Symbols FSVZO accounts trade. |
+| `MAX_BOOK_SYMBOLS` | `10` | Order books fetched per venue per tick. |
+| `FSVO_SYMBOLS` | `BTC,ETH,SOL,HYPE,XRP,DOGE` | Coins FSVZO accounts trade (one per account per venue). |
 | `FSVO_SOURCE` / `FSVO_COLOUR` | `code` / `dot` | Signal source (`code` = built-in FSVZO, `webhook` = TradingView, `both`) and colour rule (`dot` = perpbot states, `line` = rising/falling). Both editable in Settings. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | empty | Optional mirror. Worker only, never in the dashboard. |
 
