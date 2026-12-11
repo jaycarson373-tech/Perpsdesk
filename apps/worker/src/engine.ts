@@ -75,6 +75,7 @@ export class Desk {
   fundingHistory = FundingHistory.fromJSON(readJson("funding_history", {}));
 
   private hvSkipLog = new Map<string, number>();
+  private badBooks = new Map<string, number>();
   private pointsCache = { at: 0, byAccount: new Map<string, number>() };
   optimizer: OptimizerController;
 
@@ -219,12 +220,17 @@ export class Desk {
     if (cached) return cached;
     const v = this.venues.find((x) => x.id === venue);
     if (!v) return undefined;
+    const key = `${venue}:${symbol}`;
+    if ((this.badBooks.get(key) ?? 0) > Date.now()) return undefined;
     try {
       const b = await v.fetchBook(symbol);
       this.books.push(b);
       return b;
     } catch (e) {
-      this.errors[`${venue}:${symbol}`] = String(e);
+      this.errors[key] = String(e);
+      // A 4xx other than 429 (e.g. Imperial 400 on BABY) won't fix itself next tick: skip that book for 30 min.
+      const st = (e as { status?: number }).status ?? Number(/HTTP (\d{3})/.exec(String(e))?.[1]);
+      if (st >= 400 && st < 500 && st !== 429) this.badBooks.set(key, Date.now() + 30 * 60_000);
       return undefined;
     }
   }
