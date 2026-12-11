@@ -1,0 +1,18 @@
+[package]
+name = "real-exec"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Perpsdesk signer for REAL (real.xyz): reads JSON commands on stdin, signs and submits them, writes reports on stdout."
+
+[dependencies]
+# Pinned: REAL's official Rust SDK (Apache-2.0).
+sdk = { git = "https://github.com/realmarkets/rust-sdk", rev = "62d1473c9c4c6c681fcf266ca737e4760d4f3b3b" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "io-util"] }
+
+# Same patch REAL's SDK workspace carries: fastcrypto's git siblings must unify with the registry release.
+[patch."https://github.com/MystenLabs/fastcrypto"]
+fastcrypto = "=0.1.11"
