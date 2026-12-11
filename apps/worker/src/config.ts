@@ -74,6 +74,10 @@ export const VENUES: Record<VenueId, VenueConfig> = {
   entropy: { id: "entropy", enabled: true, takerFee: 0.00009, makerFee: 0.00007, maxAccountsConfirmed: num(process.env.MAX_ACCTS_ENTROPY, 10) },
 };
 
+/** Minutes a position must stay open before a voluntary close, per venue (Imperial: minHoldSecs 600 or the volume earns no points). */
+export const VENUE_MIN_HOLD_MIN: Record<string, number> = { imperial: 10 };
+export const minHoldMs = (...venues: string[]) => Math.max(0, ...venues.map((v) => VENUE_MIN_HOLD_MIN[v] ?? 0)) * 60_000;
+
 export const CONFIG = {
   /** Mock market data generator (for local dev / sandbox). */
   mock: bool(process.env.MOCK, true),

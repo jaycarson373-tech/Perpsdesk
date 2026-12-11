@@ -16,6 +16,8 @@ export const PointsEntry = z.object({
   tradeCount: z.number().default(0),
   activeDays: z.number().default(0),
   points: z.number(),
+  /** Total boost multiplier the venue applied (when it publishes one, e.g. Imperial's totalMultiplierBps / 1e4). */
+  multiplier: z.number().optional(),
   note: z.string().optional(),
 });
 export type PointsEntry = z.infer<typeof PointsEntry>;

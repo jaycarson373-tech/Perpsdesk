@@ -262,7 +262,7 @@ function RulesCard({ r }: { r: VenuePointsRules }) {
 
 function LabCard({ l }: { l: LabVenue }) {
   const weeks = [...l.weeks].reverse();
-  const changed = weeks[0]?.flags.some((f) => /changed|moved|multiplier/.test(f));
+  const changed = weeks[0]?.flags.some((f) => /formula probably changed|best fit moved|maker multiplier/.test(f));
   return (
     <Panel title={l.venue} aside={changed ? <span className="text-2xs font-[600] text-amber">formula changed this week</span> : <span className="text-2xs text-dim">{weeks.length} week{weeks.length === 1 ? "" : "s"}</span>}>
       <p className="px-3 pt-2 text-[0.8125rem]">{l.verdict}</p>

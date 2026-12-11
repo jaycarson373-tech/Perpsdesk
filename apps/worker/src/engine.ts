@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { loadAccounts, resolveActive, suiteOf, variantLabel, type AccountStatus } from "./accounts/accounts.js";
-import { CONFIG, VENUES, type Timeframe } from "./config.js";
+import { CONFIG, VENUES, type Timeframe, minHoldMs } from "./config.js";
 import { Ledger, type AccountBook } from "./exec/ledger.js";
 import { checkRisk, paperExecute, paperMakerFill, type RiskContext } from "./exec/executor.js";
 import { SignalBook } from "./fsvo/signals.js";
@@ -513,7 +513,7 @@ export class Desk {
     for (const p of [...this.hvPairs]) {
       const age = Date.now() - p.openedAt;
       const ex = p.entry === "basis" ? this.hvExcess(p.symbol, p.longVenue, p.shortVenue) : undefined;
-      const converged = p.entry === "basis" && age > 60_000 && ex !== undefined && ex <= 0;
+      const converged = p.entry === "basis" && age > Math.max(60_000, minHoldMs(p.longVenue, p.shortVenue)) && ex !== undefined && ex <= 0;
       if (age < p.holdMin * 60_000 && !converged) continue;
       if (this.hvPending.some((x) => x.phase === "close" && x.symbol === p.symbol && x.longAcct === p.longAcct && x.shortAcct === p.shortAcct)) continue;
       if (p.style === "maker-taker" && p.makerLeg) {
@@ -638,8 +638,10 @@ export class Desk {
       // Converged = back to this pair's NORMAL gap (not to zero: many venue pairs sit a steady few bps apart).
       const excessBps = ((midS - midB) / midB) * 1e4 - (this.basis.normal(p.symbol, p.buyVenue, p.sellVenue) ?? 0);
       const holdMin = this.accounts.find((x) => x.id === p.buyAcct)?.variant.maxHoldMin ?? CONFIG.spreadArb.maxHoldMinutes;
-      const timedOut = Date.now() - p.openedAt > holdMin * 60_000;
-      if (excessBps <= CONFIG.spreadArb.closeAtBps || timedOut) {
+      const age = Date.now() - p.openedAt;
+      const timedOut = age > Math.max(holdMin * 60_000, minHoldMs(p.buyVenue, p.sellVenue));
+      // Converged closes wait out the venue's minimum hold (Imperial: 10 min, or the volume earns no points).
+      if ((excessBps <= CONFIG.spreadArb.closeAtBps && age >= minHoldMs(p.buyVenue, p.sellVenue)) || timedOut) {
         const why = timedOut ? `close: timed out (${excessBps.toFixed(1)} bps excess left)` : "close: converged to normal gap";
         const bz = Math.abs(this.ledger.position(p.buyAcct, p.symbol).sizeBase);
         const sz = Math.abs(this.ledger.position(p.sellAcct, p.symbol).sizeBase);

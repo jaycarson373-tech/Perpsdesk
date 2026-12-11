@@ -1,5 +1,6 @@
+import { minHoldMs } from "../src/config.js";
 import { describe, expect, it } from "vitest";
-import { generateGrid100, generateRealMain, generateRwaSuite, resolveActive, suiteOf, variantLabel } from "../src/accounts/accounts.js";
+import { generateGrid100, generateImperialSuite, generateRealMain, generateRwaSuite, resolveActive, suiteOf, variantLabel } from "../src/accounts/accounts.js";
 import { hvCostAt } from "../src/engine.js";
 import type { ExecCost } from "../src/strategies/execCost.js";
 import { bestPerPair, scanHedgedVolume } from "../src/strategies/hedgedVolume.js";
@@ -69,5 +70,18 @@ describe("RWA / Robinhood suite", () => {
     const all = [...generateGrid100(200), ...suite, ...rm];
     expect(new Set(all.map((a) => a.id)).size).toBe(152);
     expect(resolveActive(all).every((a) => a.active)).toBe(true);
+  });
+  it("Imperial held-OI suite replaces grid100's Imperial account on w01-w05, holds >= the 10-min rule", () => {
+    const imp = generateImperialSuite(200);
+    expect(imp).toHaveLength(10);
+    expect(imp.filter((a) => a.venue === "imperial").map((a) => a.id)).toEqual(["w01-imperial", "w02-imperial", "w03-imperial", "w04-imperial", "w05-imperial"]);
+    expect(imp.every((a) => (a.variant.holdMin ?? 0) >= 10 && a.variant.hvStyle === "taker" && suiteOf(a) === "Imperial held-OI suite")).toBe(true);
+    const ids = new Set(imp.map((a) => a.id));
+    const all = [...generateGrid100(200).filter((a) => !ids.has(a.id)), ...suite, ...generateRealMain(200), ...imp];
+    expect(new Set(all.map((a) => a.id)).size).toBe(all.length);
+    expect(all.filter((a) => a.venue === "imperial")).toHaveLength(10);
+    expect(resolveActive(all).every((a) => a.active)).toBe(true);
+    expect(minHoldMs("imperial", "lighter")).toBe(600_000);
+    expect(minHoldMs("lighter", "real")).toBe(0);
   });
 });

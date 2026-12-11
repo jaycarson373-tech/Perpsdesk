@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG } from "../config.js";
-import { generateGrid, generateGrid100, generateRealMain, generateRwaSuite, GRID100_VENUES, RWA_SUITE_VENUES, saveAccounts } from "../accounts/accounts.js";
+import { generateGrid, generateGrid100, generateImperialSuite, generateRealMain, generateRwaSuite, GRID100_VENUES, RWA_SUITE_VENUES, saveAccounts } from "../accounts/accounts.js";
 import { ADAPTER_IDS } from "../venues/index.js";
 
 const argv = process.argv.slice(2);
@@ -23,7 +23,10 @@ if (existsSync(file) && !argv.includes("--force")) {
   const suite = g100 && !argv.includes("--no-suite") ? generateRwaSuite(cap) : [];
   // Plus the REAL main account (REAL maker + Lighter taker hedged volume, 2 accounts). --no-real-main to leave it out.
   const realMain = g100 && !argv.includes("--no-real-main") ? generateRealMain(cap) : [];
-  const g = g100 ? [...generateGrid100(cap), ...suite, ...realMain] : generateGrid(Number(arg("wallets", "10")), ADAPTER_IDS, Number(arg("capital", "150")));
+  // Imperial held-OI suite on w01-w05 (replaces those wallets' grid100 Imperial account). --no-imperial to keep grid100's.
+  const imp = g100 && !argv.includes("--no-imperial") ? generateImperialSuite(cap) : [];
+  const impIds = new Set(imp.map((a) => a.id));
+  const g = g100 ? [...generateGrid100(cap).filter((a) => !impIds.has(a.id)), ...suite, ...realMain, ...imp] : generateGrid(Number(arg("wallets", "10")), ADAPTER_IDS, Number(arg("capital", "150")));
   saveAccounts(g);
   console.log(`wrote ${g.length} paper accounts across ${g100 ? GRID100_VENUES.length + (suite.length ? RWA_SUITE_VENUES.length : 0) : ADAPTER_IDS.length} venues to ${file}`);
 }

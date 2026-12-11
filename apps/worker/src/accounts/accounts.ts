@@ -161,6 +161,7 @@ export function variantLabel(a: { strategy: string; variant: Partial<Account["va
 export const RWA_SUITE_VENUES = ["lighterrh", "qfex", "entropy", "tradexyz"];
 export function suiteOf(a: { strategy: string; venue: string; variant?: { hvGroup?: string } }): string {
   if (a.variant?.hvGroup === REAL_MAIN_GROUP) return "REAL main (hedged volume)";
+  if (a.variant?.hvGroup === IMPERIAL_GROUP) return "Imperial held-OI suite";
   if (a.strategy === "market_making") return "MM suite (Vesper-style)";
   if (a.strategy === "funding_arb") return "Funding suite (Atoma-style)";
   if (a.strategy === "hedged_volume") return RWA_SUITE_VENUES.includes(a.venue) || a.venue === "lighter" ? "RWA / Robinhood suite (hedged volume)" : "Hedged volume suite";
@@ -219,6 +220,37 @@ export function generateRealMain(capitalUsd = 200, wallet = "w01"): Account[] {
     { id: `${wallet}-real-main`, wallet, venue: "real", strategy: "hedged_volume", variant, capitalUsd, enabled: true },
     { id: `${wallet}-lighter-real`, wallet, venue: "lighter", strategy: "hedged_volume", variant, capitalUsd, enabled: true },
   ];
+}
+
+export const IMPERIAL_GROUP = "imperial-oi";
+
+/**
+ * Imperial held-OI suite, from the public points leaderboard study (npm run points:imperial):
+ *  - eligible volume is capped at 250x average OI per week, i.e. 35.7x per day;
+ *  - size closed within 10 minutes earns nothing (open or close);
+ *  - so hold a hedged position nearly all the time and roll it no faster than the cap pays for.
+ * Rolling back-to-back with hold H gives 2 x 1440 / H x leg of Imperial volume a day against ~1 x leg of OI, so H >= 81 min
+ * stays inside the cap. The 30-min arm deliberately runs over the cap: the points lab reads the cap off it.
+ * Hedge leg: Lighter (0 / 0) on a sub-account. Replaces the grid100 Imperial account on wallets w01-w05; w06-w10 keep
+ * funding / spread arb on Imperial as the comparison group.
+ */
+export const IMPERIAL_HV_VARIANTS: Partial<Account["variant"]>[] = [
+  { hvEntry: "timer", hvStyle: "taker", holdMin: 90, maxCostPer1m: 120 },
+  { hvEntry: "timer", hvStyle: "taker", holdMin: 120, maxCostPer1m: 120 },
+  { hvEntry: "timer", hvStyle: "taker", holdMin: 240, maxCostPer1m: 120 },
+  { hvEntry: "basis", hvStyle: "taker", minEdgeBps: 2, holdMin: 240, maxCostPer1m: 120 },
+  { hvEntry: "timer", hvStyle: "taker", holdMin: 30, maxCostPer1m: 120 },
+];
+
+export function generateImperialSuite(capitalUsd = 200, wallets = IMPERIAL_HV_VARIANTS.length): Account[] {
+  const out: Account[] = [];
+  for (let w = 1; w <= wallets; w++) {
+    const wallet = `w${String(w).padStart(2, "0")}`;
+    const variant = { orderStyle: "market" as const, leverage: 3, sizeUsd: 100, ...IMPERIAL_HV_VARIANTS[(w - 1) % IMPERIAL_HV_VARIANTS.length], hvGroup: IMPERIAL_GROUP };
+    out.push({ id: `${wallet}-imperial`, wallet, venue: "imperial", strategy: "hedged_volume", variant, capitalUsd, enabled: true });
+    out.push({ id: `${wallet}-lighter-imp`, wallet, venue: "lighter", strategy: "hedged_volume", variant, capitalUsd, enabled: true });
+  }
+  return out;
 }
 
 /** Jay's priority venues with adapters (Variational has none yet): one account per wallet on each. */

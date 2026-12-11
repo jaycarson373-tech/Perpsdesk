@@ -31,6 +31,8 @@ export const HYPOTHESES: Hypothesis[] = [
   { id: "trades", label: "trade count", score: (r) => r.tradeCount },
   { id: "activeDays", label: "active days", score: (r) => r.activeDays },
   { id: "loss", label: "realized loss", score: (r) => Math.max(0, -r.pnlUsd) },
+  { id: "volumeBoost", label: "volume x published boost", score: (r) => r.volumeUsd * (r.multiplier ?? 1) },
+  { id: "volumeCapOiBoost", label: "OI-capped volume x published boost", score: (r) => Math.min(r.volumeUsd, 250 * r.avgOpenInterestUsd) * (r.multiplier ?? 1) },
 ];
 
 export interface HypothesisFit {
@@ -132,7 +134,7 @@ export interface LabOptions {
   rateChangePct?: number;
 }
 
-export function weekFit(rows: PointsEntry[], venue: string, week: string, prev?: WeekFit, prevRows?: PointsEntry[], opts: LabOptions = {}): WeekFit {
+export function weekFit(rows: PointsEntry[], venue: string, week: string, prev?: WeekFit, prevRows?: PointsEntry[], opts: LabOptions = {}, pastErrors: number[] = []): WeekFit {
   const rs = rows.filter((r) => r.venue === venue && r.week === week);
   const pts = sum(rs.map((r) => r.points)), vol = sum(rs.map((r) => r.volumeUsd));
   const flags: string[] = [];
@@ -158,10 +160,12 @@ export function weekFit(rows: PointsEntry[], venue: string, week: string, prev?:
     if (tot > 0 && pts > 0) {
       const errs = rs.map((r, i) => Math.abs(r.points - (pts * s[i]) / tot) / Math.max(r.points, pts / rs.length / 10));
       carryOverErrorPct = (sum(errs) / errs.length) * 100;
-      if (rs.length >= 2 && carryOverErrorPct > (opts.changeErrorPct ?? 25)) flags.push(`last week's formula (${h.label}) misses this week by ${carryOverErrorPct.toFixed(0)}%: formula probably changed`);
+      // Real cohorts are noisy: a change is an error well above this venue's usual week-to-week miss, not a fixed number.
+      const usual = pastErrors.length >= 2 ? [...pastErrors].sort((a, b) => a - b)[Math.floor(pastErrors.length / 2)] : 0;
+      if (rs.length >= 2 && carryOverErrorPct > Math.max(opts.changeErrorPct ?? 25, 2 * usual)) flags.push(`last week's formula (${h.label}) misses this week by ${carryOverErrorPct.toFixed(0)}%: formula probably changed`);
     }
     const prevNow = fitHypothesis(rs, h, prev.best.param);
-    if (best && best.id !== prev.best.id && best.r2 - prevNow.r2 > 0.1)
+    if (best && best.id !== prev.best.id && best.r2 >= 0.6 && best.r2 - prevNow.r2 > 0.1)
       flags.push(`best fit moved from "${prev.best.label}" to "${best.label}"`);
   }
   const p1k = vol ? (pts / vol) * 1000 : 0;
@@ -183,14 +187,14 @@ export function runLab(rows: PointsEntry[], opts: LabOptions = {}): VenueLab[] {
     const out: WeekFit[] = [];
     weeks.forEach((w, i) => {
       const prevRows = i ? rows.filter((r) => r.venue === venue && r.week === weeks[i - 1]) : undefined;
-      out.push(weekFit(rows, venue, w, out[i - 1], prevRows, opts));
+      out.push(weekFit(rows, venue, w, out[i - 1], prevRows, opts, out.map((x) => x.carryOverErrorPct).filter((x): x is number => x != null)));
     });
     const last = out[out.length - 1];
     const bits = [last.best ? `best fit: ${last.best.label} (R2 ${last.best.r2.toFixed(2)})` : `${last.accounts} account(s): too few to fit`];
     if (last.makerMultiplier != null) bits.push(`maker counts ${last.makerMultiplier.toFixed(2)}x taker`);
     if (last.oiWeight != null) bits.push(`$1 OI-day = $${last.oiWeight.toFixed(2)} volume`);
     bits.push(`${last.pointsPer1kVolume.toFixed(3)} pts per $1k`);
-    if (last.flags.some((f) => /changed|moved|multiplier/.test(f))) bits.push("CHANGED this week");
+    if (last.flags.some((f) => /formula probably changed|best fit moved|maker multiplier/.test(f))) bits.push("CHANGED this week");
     return { venue, weeks: out, verdict: bits.join("; ") };
   });
 }

@@ -9,6 +9,7 @@
     "keys:add": "tsx src/cli/addKey.ts",
     "points:export": "tsx src/cli/exportPoints.ts",
     "points:lab": "tsx src/cli/pointsLab.ts",
+    "points:imperial": "tsx src/cli/imperialCohort.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "record": "tsx src/recorder/index.ts",
