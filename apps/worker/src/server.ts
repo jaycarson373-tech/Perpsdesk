@@ -4,6 +4,7 @@ import { CONFIG } from "./config.js";
 import type { Desk } from "./engine.js";
 import { TvAlert } from "./fsvo/signals.js";
 import { addPoints, allPoints, fitPointsModel, PointsEntry, toCsv, weekStart } from "./points/points.js";
+import { designExperiment, runLab } from "./points/lab.js";
 import { POINTS_RULES, pointsAdvice } from "./points/rules.js";
 import { FIELDS } from "./settings/schema.js";
 import { LIVE_CONFIRM_PHRASE, SettingsError } from "./settings/store.js";
@@ -59,7 +60,7 @@ export function startServer(desk: Desk) {
       // Points: auto-filled draft for this week (volume/fees/pnl from the ledger) — you add the points number.
       if (req.method === "GET" && url.pathname === "/api/points/draft") {
         const snap = desk.snapshot();
-        return send(res, 200, snap.accounts.map((a) => ({ week: weekStart(), accountId: a.id, wallet: a.wallet, venue: a.venue, strategy: a.strategy, volumeUsd: a.volumeUsd, makerVolumeUsd: a.makerVolumeUsd, feesUsd: a.feesUsd, pnlUsd: a.realizedPnlUsd + a.fundingUsd - a.feesUsd, points: null })));
+        return send(res, 200, snap.accounts.map((a) => ({ week: weekStart(), accountId: a.id, wallet: a.wallet, venue: a.venue, strategy: a.strategy, volumeUsd: a.volumeUsd, makerVolumeUsd: a.makerVolumeUsd, avgOpenInterestUsd: a.notionalUsd, feesUsd: a.feesUsd, pnlUsd: a.realizedPnlUsd + a.fundingUsd - a.feesUsd, points: null })));
       }
       if (req.method === "GET" && url.pathname === "/api/points") return send(res, 200, allPoints());
       if (req.method === "GET" && url.pathname === "/api/points.csv") return send(res, 200, toCsv(allPoints()), "text/csv");
@@ -71,6 +72,13 @@ export function startServer(desk: Desk) {
       }
       if (req.method === "GET" && url.pathname === "/api/points/rules") {
         return send(res, 200, { rules: POINTS_RULES, advice: pointsAdvice(desk.snapshot().accounts) });
+      }
+      if (req.method === "GET" && url.pathname === "/api/points/lab") {
+        const accts = desk.snapshot().accounts;
+        const live = POINTS_RULES.filter((r) => r.status === "live").map((r) => r.venue);
+        const weekIndex = Math.floor(Date.parse(weekStart()) / (7 * 86_400_000));
+        const plans = live.map((v) => ({ venue: v, arms: designExperiment(accts, v, Number(url.searchParams.get("base") ?? 50_000), weekIndex) })).filter((p) => p.arms.length);
+        return send(res, 200, { labs: runLab(allPoints()), plans });
       }
       if (req.method === "GET" && url.pathname === "/api/points/model") {
         const rows = allPoints();

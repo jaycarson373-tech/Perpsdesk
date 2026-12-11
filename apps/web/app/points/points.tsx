@@ -7,7 +7,7 @@ import { postDesk, usePoll } from "@/lib/client";
 import { int, num, usd, usdCompact } from "@/lib/format";
 import { weekStart } from "@/lib/pointsModel";
 import { PointsEntrySchema } from "@/lib/schemas";
-import { POINTS_FEATURES, isFittedModel, type PointsEntry, type PointsFeature, type PointsModelResult, type PointsRulesResponse, type VenuePointsRules } from "@/lib/types";
+import { POINTS_FEATURES, isFittedModel, type PointsEntry, type PointsFeature, type PointsLabResponse, type LabVenue, type PointsModelResult, type PointsRulesResponse, type VenuePointsRules } from "@/lib/types";
 
 const FEATURE_LABEL: Record<PointsFeature, string> = {
   volumeUsd: "volume",
@@ -260,6 +260,88 @@ function RulesCard({ r }: { r: VenuePointsRules }) {
   );
 }
 
+function LabCard({ l }: { l: LabVenue }) {
+  const weeks = [...l.weeks].reverse();
+  const changed = weeks[0]?.flags.some((f) => /changed|moved|multiplier/.test(f));
+  return (
+    <Panel title={l.venue} aside={changed ? <span className="text-2xs font-[600] text-amber">formula changed this week</span> : <span className="text-2xs text-dim">{weeks.length} week{weeks.length === 1 ? "" : "s"}</span>}>
+      <p className="px-3 pt-2 text-[0.8125rem]">{l.verdict}</p>
+      <div className="scroll-x">
+        <table className="grid-table">
+          <thead><tr><th>week</th><th className="r">accts</th><th className="r">pts/$1k</th><th>best formula</th><th className="r">R²</th><th className="r">maker ×</th><th className="r">$ vol per OI-day</th><th className="r">last week&apos;s formula off by</th><th>flags</th></tr></thead>
+          <tbody>
+            {weeks.map((w) => (
+              <tr key={w.week}>
+                <td className="num">{w.week}</td>
+                <td className="r num text-dim">{w.accounts}</td>
+                <td className="r num">{num(w.pointsPer1kVolume, 3)}</td>
+                <td>{w.best?.label ?? "-"}</td>
+                <td className="r num text-dim">{w.best ? num(w.best.r2, 2) : "-"}</td>
+                <td className="r num">{w.makerMultiplier == null ? "-" : num(w.makerMultiplier, 2)}</td>
+                <td className="r num">{w.oiWeight == null ? "-" : num(w.oiWeight, 2)}</td>
+                <td className="r num text-dim">{w.carryOverErrorPct == null ? "-" : `${num(w.carryOverErrorPct, 0)}%`}</td>
+                <td className="max-w-96 text-2xs text-dim">{w.flags.join("; ") || "-"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function PointsLab() {
+  const lab = usePoll<PointsLabResponse>("points/lab", 60_000);
+  const [planVenue, setPlanVenue] = useState<string>();
+  const plans = lab.data?.plans ?? [];
+  const plan = plans.find((p) => p.venue === (planVenue ?? plans[0]?.venue));
+  return (
+    <section aria-label="Points lab">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h2 className="text-[0.9375rem] font-[620] [font-stretch:85%]">Points lab</h2>
+        <span className="text-2xs text-dim">which formula fits our accounts each week, and what changed</span>
+      </div>
+      {lab.data?.labs.length ? (
+        <div className="grid gap-3">{lab.data.labs.map((l) => <LabCard key={l.venue} l={l} />)}</div>
+      ) : (
+        <div className="panel"><LoadState loading={lab.loading} error={lab.error} empty emptyText={lab.data?.note ?? "Log a week of points per account to start fitting."} /></div>
+      )}
+      {plans.length ? (
+        <Panel
+          title="This week's experiment"
+          className="mt-3"
+          aside={
+            <select aria-label="Plan venue" className="field min-h-7 py-0.5 text-xs" value={plan?.venue} onChange={(e) => setPlanVenue(e.target.value)}>
+              {plans.map((p) => <option key={p.venue}>{p.venue}</option>)}
+            </select>
+          }
+        >
+          <p className="px-3 pt-2 text-2xs text-dim">Each account changes one thing against base, so each driver shows up straight in the points. Arms rotate weekly across wallets.</p>
+          <div className="scroll-x">
+            <table className="grid-table">
+              <thead><tr><th className="stick">account</th><th>arm</th><th>tests</th><th className="r">volume</th><th className="r">maker</th><th className="r">avg OI</th><th className="r">trades</th><th className="r">days</th></tr></thead>
+              <tbody>
+                {plan?.arms.map((a) => (
+                  <tr key={a.accountId}>
+                    <td className="stick num">{a.accountId}</td>
+                    <td>{a.label}</td>
+                    <td className="text-2xs text-dim">{a.tests}</td>
+                    <td className="r num">{usdCompact(a.volumeUsd)}</td>
+                    <td className="r num text-dim">{usdCompact(a.makerVolumeUsd)}</td>
+                    <td className="r num text-dim">{usdCompact(a.avgOiUsd)}</td>
+                    <td className="r num text-dim">{int(a.trades)}</td>
+                    <td className="r num text-dim">{a.activeDays}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      ) : null}
+    </section>
+  );
+}
+
 export function Points() {
   const rules = usePoll<PointsRulesResponse>("points/rules", 60_000);
   const points = usePoll<PointsEntry[]>("points", 15_000);
@@ -300,6 +382,8 @@ export function Points() {
             <div className="panel"><LoadState loading={model.loading} error={model.error} empty emptyText="Log at least 4 weeks on a venue to see what drives its points." /></div>
           )}
         </section>
+
+        <PointsLab />
 
         <section aria-label="Known points rules">
           <div className="mb-2 flex items-baseline justify-between">

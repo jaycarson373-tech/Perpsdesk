@@ -236,6 +236,24 @@ export interface PointsModel {
   topDriver: PointsFeature;
 }
 export type PointsModelResult = PointsModel | { venue: string; rows: number; note: string };
+export interface LabHypothesisFit { id: string; label: string; param?: number; c: number; r2: number; spearman: number }
+export interface LabWeekFit {
+  week: string;
+  venue: string;
+  accounts: number;
+  points: number;
+  volumeUsd: number;
+  pointsPer1kVolume: number;
+  best: LabHypothesisFit | null;
+  ranking: LabHypothesisFit[];
+  makerMultiplier: number | null;
+  oiWeight: number | null;
+  carryOverErrorPct: number | null;
+  flags: string[];
+}
+export interface LabVenue { venue: string; weeks: LabWeekFit[]; verdict: string }
+export interface LabAssignment { accountId: string; wallet: string; venue: string; arm: string; label: string; tests: string; volumeUsd: number; makerVolumeUsd: number; avgOiUsd: number; trades: number; activeDays: number }
+export interface PointsLabResponse { labs: LabVenue[]; plans: { venue: string; arms: LabAssignment[] }[]; note?: string }
 export const isFittedModel = (m: PointsModelResult): m is PointsModel => "r2" in m;
 
 export interface BacktestParams {

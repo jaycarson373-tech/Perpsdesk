@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG } from "../config.js";
-import { generateGrid, generateGrid100, generateRwaSuite, GRID100_VENUES, RWA_SUITE_VENUES, saveAccounts } from "../accounts/accounts.js";
+import { generateGrid, generateGrid100, generateRealMain, generateRwaSuite, GRID100_VENUES, RWA_SUITE_VENUES, saveAccounts } from "../accounts/accounts.js";
 import { ADAPTER_IDS } from "../venues/index.js";
 
 const argv = process.argv.slice(2);
@@ -21,7 +21,9 @@ if (existsSync(file) && !argv.includes("--force")) {
   const cap = Number(arg("capital", "200"));
   // grid100 + the RWA / Robinhood hedged-volume suite (40 more accounts on Lighter RH, QFEX, Entropy, trade.xyz). --no-suite = grid100 only.
   const suite = g100 && !argv.includes("--no-suite") ? generateRwaSuite(cap) : [];
-  const g = g100 ? [...generateGrid100(cap), ...suite] : generateGrid(Number(arg("wallets", "10")), ADAPTER_IDS, Number(arg("capital", "150")));
+  // Plus the REAL main account (REAL maker + Lighter taker hedged volume, 2 accounts). --no-real-main to leave it out.
+  const realMain = g100 && !argv.includes("--no-real-main") ? generateRealMain(cap) : [];
+  const g = g100 ? [...generateGrid100(cap), ...suite, ...realMain] : generateGrid(Number(arg("wallets", "10")), ADAPTER_IDS, Number(arg("capital", "150")));
   saveAccounts(g);
   console.log(`wrote ${g.length} paper accounts across ${g100 ? GRID100_VENUES.length + (suite.length ? RWA_SUITE_VENUES.length : 0) : ADAPTER_IDS.length} venues to ${file}`);
 }

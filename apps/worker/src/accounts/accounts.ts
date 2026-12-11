@@ -58,6 +58,8 @@ export const Account = z.object({
     holdMin: z.number().positive().optional(),
     /** hedged_volume: only trade pairs whose estimated cost is at or under this many $ per $1M of volume. */
     maxCostPer1m: z.number().optional(),
+    /** Hedged-volume accounts only pair with same-wallet accounts in the same group (e.g. the REAL main + its Lighter hedge). */
+    hvGroup: z.string().optional(),
     /** hedged_volume: "timer" = hold holdMin then roll; "basis" = only enter when the venue gap is stretched by minEdgeBps
      * over its normal, close when it's back to normal (holdMin is then the max hold). The Atoma model. */
     hvEntry: z.enum(["timer", "basis"]).optional(),
@@ -157,7 +159,8 @@ export function variantLabel(a: { strategy: string; variant: Partial<Account["va
 
 /** Which product suite an account belongs to (dashboard / ledger grouping). */
 export const RWA_SUITE_VENUES = ["lighterrh", "qfex", "entropy", "tradexyz"];
-export function suiteOf(a: { strategy: string; venue: string }): string {
+export function suiteOf(a: { strategy: string; venue: string; variant?: { hvGroup?: string } }): string {
+  if (a.variant?.hvGroup === REAL_MAIN_GROUP) return "REAL main (hedged volume)";
   if (a.strategy === "market_making") return "MM suite (Vesper-style)";
   if (a.strategy === "funding_arb") return "Funding suite (Atoma-style)";
   if (a.strategy === "hedged_volume") return RWA_SUITE_VENUES.includes(a.venue) || a.venue === "lighter" ? "RWA / Robinhood suite (hedged volume)" : "Hedged volume suite";
@@ -201,6 +204,21 @@ export function generateRwaSuite(capitalUsd = 200, wallets = 10, venues = RWA_SU
     if (lighterHedge) out.push({ id: `${wallet}-lighter-hv`, wallet, venue: "lighter", strategy: "hedged_volume", variant, capitalUsd, enabled: true });
   }
   return out;
+}
+
+export const REAL_MAIN_GROUP = "real-main";
+
+/**
+ * REAL: one main account for now. REAL rests the maker leg (0 maker fee), Lighter takes the hedge (0 / 0), so the cost
+ * is mostly Lighter's spread. Lives on wallet w01 next to the grid100 REAL account (same wallet, so the same venue slot);
+ * its Lighter hedge is a sub-account. hvGroup keeps the pair to itself.
+ */
+export function generateRealMain(capitalUsd = 200, wallet = "w01"): Account[] {
+  const variant = { orderStyle: "limit" as const, leverage: 2, sizeUsd: 100, hvEntry: "timer" as const, hvStyle: "maker-taker" as const, holdMin: 60, maxCostPer1m: 30, hvGroup: REAL_MAIN_GROUP };
+  return [
+    { id: `${wallet}-real-main`, wallet, venue: "real", strategy: "hedged_volume", variant, capitalUsd, enabled: true },
+    { id: `${wallet}-lighter-real`, wallet, venue: "lighter", strategy: "hedged_volume", variant, capitalUsd, enabled: true },
+  ];
 }
 
 /** Jay's priority venues with adapters (Variational has none yet): one account per wallet on each. */

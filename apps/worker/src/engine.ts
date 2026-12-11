@@ -30,7 +30,7 @@ export function fsvoSpecOf(a: { variant: { timeframe?: string; htf?: string; col
 
 interface FundingPair { symbol: string; shortAcct: string; longAcct: string; shortVenue: string; longVenue: string; openedAt: number; negSince?: number }
 interface HvPair { symbol: string; longAcct: string; shortAcct: string; longVenue: string; shortVenue: string; openedAt: number; holdMin: number; style: HvStyle; makerLeg?: "long" | "short"; estCostPer1m: number; entry?: "timer" | "basis"; entryExcessBps?: number }
-type HvPending = HvPair & { phase: "open" | "close"; rest: RestingSide; placedAt: number };
+type HvPending = HvPair & { phase: "open" | "close"; rest: RestingSide; placedAt: number; why?: string };
 /** Estimated $ per $1M of desk volume for an opportunity held `holdMin` (scanned at 1h of funding). */
 export const hvCostAt = (o: Pick<HedgedVolumeOpp, "feeBps" | "spreadBps" | "fundingBps">, holdMin: number) => (o.feeBps + o.spreadBps - (o.fundingBps * holdMin) / 60) * 25;
 interface SpreadPair { symbol: string; buyAcct: string; sellAcct: string; buyVenue: string; sellVenue: string; openedAt: number }
@@ -516,7 +516,8 @@ export class Desk {
         const book = await this.getBook(mv, p.symbol);
         if (size > 0 && book?.bids[0] && book.asks[0]) {
           const touch = side === "sell" ? book.asks[0][0] : book.bids[0][0];
-          this.hvPending.push({ ...p, phase: "close", rest: postSide(book, side, touch, size), placedAt: Date.now() });
+          const why = converged ? `close: gap back to normal (entered at +${(p.entryExcessBps ?? 0).toFixed(1)} bps)` : `close: hold ${p.holdMin}m done`;
+          this.hvPending.push({ ...p, phase: "close", rest: postSide(book, side, touch, size), placedAt: Date.now(), why });
           continue;
         }
       }
@@ -536,7 +537,7 @@ export class Desk {
         if (v.hvEntry === "basis") return o.excessBps !== undefined && o.excessBps >= (v.minEdgeBps ?? 2) && hvCostAt(o, 0) - o.excessBps * 25 <= (v.maxCostPer1m ?? 60);
         return o.fundingBps >= 0 && hvCostAt(o, v.holdMin ?? 60) <= (v.maxCostPer1m ?? 30);
       };
-      const pick = longs.map((l) => ({ l, s: hv.find((s) => s.venue === o.shortVenue && s.wallet === l.wallet && !busy.has(s.id)) })).find(({ l, s }) => s && fits(l));
+      const pick = longs.map((l) => ({ l, s: hv.find((s) => s.venue === o.shortVenue && s.wallet === l.wallet && s.variant.hvGroup === l.variant.hvGroup && !busy.has(s.id)) })).find(({ l, s }) => s && fits(l));
       if (!pick?.s) continue;
       const { l, s } = pick as { l: AccountStatus; s: AccountStatus };
       const lm = this.markOf(o.longVenue, o.symbol), sm = this.markOf(o.shortVenue, o.symbol);
@@ -591,7 +592,7 @@ export class Desk {
         continue;
       }
       drop();
-      const why = closing ? `close: hold ${p.holdMin}m done (maker leg)` : `open: est $${p.estCostPer1m.toFixed(0)}/1M, hold ${p.holdMin}m (maker leg)`;
+      const why = closing ? `${p.why ?? `close: hold ${p.holdMin}m done`} (maker leg)` : `open: est $${p.estCostPer1m.toFixed(0)}/1M, hold ${p.holdMin}m (maker leg)`;
       const conflict = this.selfTradeConflict(macct, mv, p.symbol, p.rest.side, closing);
       const r = conflict ? { ok: false, reason: conflict } : paperMakerFill({ idempotencyKey: randomUUID(), accountId: macct, venue: mv, symbol: p.symbol, side: p.rest.side, sizeBase: p.rest.size, type: "limit", limitPx: p.rest.px, reduceOnly: closing, strategy: "hedged_volume", reason: why }, p.rest.px, this.riskCtx());
       if (!r.ok) {
@@ -610,7 +611,7 @@ export class Desk {
       const hside: Side = p.makerLeg === "short" ? "buy" : "sell";
       const ok = await this.market(hacct, hv, p.symbol, hside, p.rest.size, "hedged_volume", `${why.replace(" (maker leg)", "")} (hedge)`);
       if (!ok) { await this.market(macct, mv, p.symbol, p.rest.side === "buy" ? "sell" : "buy", p.rest.size, "hedged_volume", "unwind: hedge leg failed", true); continue; }
-      const { phase: _phase, rest: _rest, placedAt: _placed, ...pair } = p;
+      const { phase: _phase, rest: _rest, placedAt: _placed, why: _why, ...pair } = p;
       this.hvPairs.push({ ...pair, openedAt: Date.now() });
     }
   }

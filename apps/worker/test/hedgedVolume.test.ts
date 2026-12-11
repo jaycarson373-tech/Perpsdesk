@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateGrid100, generateRwaSuite, resolveActive, suiteOf, variantLabel } from "../src/accounts/accounts.js";
+import { generateGrid100, generateRealMain, generateRwaSuite, resolveActive, suiteOf, variantLabel } from "../src/accounts/accounts.js";
 import { hvCostAt } from "../src/engine.js";
 import type { ExecCost } from "../src/strategies/execCost.js";
 import { bestPerPair, scanHedgedVolume } from "../src/strategies/hedgedVolume.js";
@@ -60,5 +60,14 @@ describe("RWA / Robinhood suite", () => {
     expect(resolveActive(all).every((a) => a.active)).toBe(true);
     expect(suiteOf(suite[0])).toContain("RWA");
     expect(new Set(all.map(suiteOf)).size).toBe(5);
+  });
+  it("REAL main: one REAL account + its Lighter hedge, same wallet and group, all active alongside grid100 + suite", () => {
+    const rm = generateRealMain(200);
+    expect(rm.map((a) => a.venue)).toEqual(["real", "lighter"]);
+    expect(new Set(rm.map((a) => a.wallet)).size).toBe(1);
+    expect(rm.every((a) => a.variant.hvGroup === "real-main" && suiteOf(a) === "REAL main (hedged volume)")).toBe(true);
+    const all = [...generateGrid100(200), ...suite, ...rm];
+    expect(new Set(all.map((a) => a.id)).size).toBe(152);
+    expect(resolveActive(all).every((a) => a.active)).toBe(true);
   });
 });
