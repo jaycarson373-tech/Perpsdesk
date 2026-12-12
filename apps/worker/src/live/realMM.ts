@@ -36,6 +36,18 @@ const Env = z.object({
   REAL_MM_VOL_MULT: z.coerce.number().min(0).default(3),
   REAL_MM_TOXICITY: z.enum(["true", "false"]).default("true"),
   REAL_MAX_ORDER_USD: z.coerce.number().positive().default(25),
+  // "as" = the two-sided microprice quoter. "wick" = wick catcher: a post-only ladder at fixed bps around REAL's mark
+  // (oracle) price that only fills when someone sweeps the thin book, then a fast exit once price is back near mark.
+  REAL_MM_MODE: z.enum(["as", "wick"]).default("as"),
+  REAL_WICK_LEVELS_BPS: z.string().default("15,20,25"),
+  REAL_WICK_SIZE_MULTS: z.string().default("1,1,1"),
+  REAL_WICK_EXIT_BPS: z.coerce.number().min(0).default(3),
+  REAL_WICK_STOP_BPS: z.coerce.number().positive().default(40),
+  REAL_WICK_MAX_HOLD_S: z.coerce.number().positive().default(120),
+  REAL_WICK_REQUOTE_BPS: z.coerce.number().positive().default(3),
+  // Jay's OTHER REAL account ids (comma separated). The bot never quotes a market where any of them has an open order,
+  // a pending stop or a position, so it can never fill against them (no self-trade across Jay's accounts).
+  REAL_OWN_ACCOUNTS: z.string().default(""),
   REAL_EXEC_BIN: z.string().optional(),
   DATA_DIR: z.string().default("./data"),
 });
@@ -108,6 +120,76 @@ export function needsRequote(resting: { bid?: Side; ask?: Side }, plan: Plan, to
   return false;
 }
 
+export interface WickOrder { side: "buy" | "sell"; px: number; qty: number; postOnly: boolean; reduceOnly: boolean; tag: string }
+export interface WickCfg { levelsBps: number[]; sizeMults: number[]; orderUsd: number; maxPosUsd: number; exitBps: number; stopBps: number; maxHoldMs: number; maxOrderUsd: number }
+export interface WickPos { base: number; openMark: number; openedAt: number }
+
+/** Splits a quantity into chunks whose notional stays under the signer's per-order cap. */
+export function chunks(qty: number, px: number, capUsd: number, lot: number): number[] {
+  const per = Math.max(lot, roundDown((capUsd * 0.98) / px, lot));
+  const out: number[] = [];
+  let left = roundDown(qty, lot);
+  while (left > 1e-12) { const q = Math.min(per, left); out.push(Number(q.toFixed(12))); left = Number((left - q).toFixed(12)); }
+  return out;
+}
+
+/**
+ * Wick catcher, one market. Flat: post-only buys at mark - L bps and sells at mark + L bps for each level (cumulative size
+ * capped at maxPosUsd). In a position: exit as taker (reduce-only, not post-only, at the best opposite price) once that
+ * price is within exitBps of mark, or once held past maxHoldMs, or once mark moved stopBps against where it was when we
+ * got filled. Otherwise rest a reduce-only post-only exit at mark and keep the same-side ladder while under maxPosUsd.
+ */
+export function planWick(book: OrderBook, mark: number, pos: WickPos, rules: Rules, cfg: WickCfg, now: number): { orders: WickOrder[]; note: string } {
+  const bestBid = book.bids[0]?.[0], bestAsk = book.asks[0]?.[0];
+  if (!(mark > 0) || !bestBid || !bestAsk) return { orders: [], note: "no mark or book" };
+  const size = (px: number, usd: number) => {
+    let q = roundDown(usd / px, rules.lot);
+    if (q * px < rules.minUsd) q = roundUp(rules.minUsd / px, rules.lot);
+    return q;
+  };
+  const ladder = (side: "buy" | "sell", usedUsd: number) => {
+    const out: WickOrder[] = [];
+    let used = usedUsd;
+    cfg.levelsBps.forEach((bps, i) => {
+      const usd = cfg.orderUsd * (cfg.sizeMults[i] ?? 1);
+      if (used + usd > cfg.maxPosUsd + 1e-9) return;
+      const px = side === "buy" ? roundDown(mark * (1 - bps / 1e4), rules.tick) : roundUp(mark * (1 + bps / 1e4), rules.tick);
+      if (side === "buy" ? px >= bestAsk : px <= bestBid) return; // would take: post-only would reject it anyway
+      const q = size(px, usd);
+      if (q > 0) { out.push({ side, px, qty: q, postOnly: true, reduceOnly: false, tag: `L${bps}` }); used += q * px; }
+    });
+    return out;
+  };
+  const b = pos.base;
+  if (Math.abs(b) * mark < Math.max(rules.minUsd, 0.01) && Math.abs(b) < rules.lot) {
+    return { orders: [...ladder("buy", 0), ...ladder("sell", 0)], note: "flat: ladder both sides" };
+  }
+  const long = b > 0;
+  const qty = roundDown(Math.abs(b), rules.lot);
+  const exitSide = long ? "sell" : "buy";
+  const touch = long ? bestBid : bestAsk; // where a taker exit fills
+  const gapBps = ((long ? mark - touch : touch - mark) / mark) * 1e4; // how far the exit price is from fair (+ = worse)
+  const adverseBps = ((long ? pos.openMark - mark : mark - pos.openMark) / pos.openMark) * 1e4;
+  const held = now - pos.openedAt;
+  const why = gapBps <= cfg.exitBps ? `back near mark (${gapBps.toFixed(1)}bp)` : held > cfg.maxHoldMs ? `held ${(held / 1000).toFixed(0)}s` : adverseBps > cfg.stopBps ? `mark moved ${adverseBps.toFixed(1)}bp against` : "";
+  if (why && qty > 0) {
+    // Taker exit, capped so a thin book can't fill us far from mark: never worse than 2x stopBps from mark.
+    const cap = long ? roundDown(mark * (1 - (2 * cfg.stopBps) / 1e4), rules.tick) : roundUp(mark * (1 + (2 * cfg.stopBps) / 1e4), rules.tick);
+    const px = long ? Math.max(touch, cap) : Math.min(touch, cap);
+    return { orders: chunks(qty, px, cfg.maxOrderUsd, rules.lot).map((q, i) => ({ side: exitSide, px, qty: q, postOnly: false, reduceOnly: true, tag: `exit${i}` })), note: `exit ${long ? "long" : "short"} ${qty}: ${why}` };
+  }
+  // Waiting for reversion: rest the exit at mark (maker), keep averaging in on the same side while under the cap.
+  const restPx = long ? Math.max(roundUp(mark, rules.tick), roundUp(bestBid + rules.tick, rules.tick)) : Math.min(roundDown(mark, rules.tick), roundDown(bestAsk - rules.tick, rules.tick));
+  const rest = chunks(qty, restPx, cfg.maxOrderUsd, rules.lot).map((q, i) => ({ side: exitSide, px: restPx, qty: q, postOnly: true, reduceOnly: true, tag: `rest${i}` }) as WickOrder);
+  return { orders: [...rest, ...ladder(long ? "buy" : "sell", Math.abs(b) * mark)], note: `${long ? "long" : "short"} ${qty}, waiting (gap ${gapBps.toFixed(1)}bp, held ${(held / 1000).toFixed(0)}s)` };
+}
+
+/** Jay's other accounts that are active in a market (open order, pending stop or position). Any hit = don't quote there. */
+export function ownBusy(marketId: string, orders: { market_id?: string; status: string }[], positions: { market_id: string; size: string }[]): boolean {
+  const done = new Set(["Cancelled", "Filled", "Rejected", "Expired"]);
+  return orders.some((o) => o.market_id === marketId && !done.has(o.status)) || positions.some((p) => p.market_id === marketId && Math.abs(n(p.size)) > 0);
+}
+
 export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: string) => void = (m) => console.log(`${new Date().toISOString()} ${m}`)) {
   const env = Env.parse(raw);
   if (!raw.REAL_PRIVATE_KEY && !(raw.REAL_KEYSTORE && raw.REAL_KEY_ALIAS)) throw new Error("no key: set REAL_PRIVATE_KEY or REAL_KEYSTORE + REAL_KEY_ALIAS in this process's env (never in chat or git)");
@@ -131,6 +213,17 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
   });
 
   const bin = env.REAL_EXEC_BIN ?? join(process.cwd(), "..", "..", "tools", "real-exec", "target", "release", process.platform === "win32" ? "real-exec.exe" : "real-exec");
+  const own = env.REAL_OWN_ACCOUNTS.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  for (const o of own) if (!/^0x[0-9a-f]{64}$/.test(o)) throw new Error(`REAL_OWN_ACCOUNTS: ${o.slice(0, 12)}… is not a 0x + 64 hex account id`);
+  if (own.includes(account)) throw new Error("REAL_OWN_ACCOUNTS must list your OTHER accounts, not this one");
+  if (env.REAL_MM_MODE === "wick" && own.length === 0) throw new Error("wick mode needs REAL_OWN_ACCOUNTS (your other REAL account ids) so it can never fill against them");
+  const wickCfg: WickCfg = {
+    levelsBps: env.REAL_WICK_LEVELS_BPS.split(",").map(Number).filter((x) => x > 0),
+    sizeMults: env.REAL_WICK_SIZE_MULTS.split(",").map(Number),
+    orderUsd: env.REAL_MM_ORDER_USD, maxPosUsd: env.REAL_MM_MAX_POS_USD, exitBps: env.REAL_WICK_EXIT_BPS,
+    stopBps: env.REAL_WICK_STOP_BPS, maxHoldMs: env.REAL_WICK_MAX_HOLD_S * 1000, maxOrderUsd: env.REAL_MAX_ORDER_USD,
+  };
+  if (env.REAL_MM_MODE === "wick" && wickCfg.sizeMults.some((x, i) => i < wickCfg.levelsBps.length && x * env.REAL_MM_ORDER_USD > env.REAL_MAX_ORDER_USD)) throw new Error("a wick level is bigger than REAL_MAX_ORDER_USD: lower REAL_WICK_SIZE_MULTS or REAL_MM_ORDER_USD");
   const exec = new RealExec(bin, { ...raw, REAL_ALLOWED_MARKETS: markets.map((m) => m.id).join(","), REAL_MAX_ORDER_USD: String(env.REAL_MAX_ORDER_USD) });
   const acct = (await getJson<{ data: IdxAccount }>(`${base}/accounts/${account}`)).data;
   if (!acct.can_trade) {
@@ -140,7 +233,7 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
   const boot = await exec.start();
   const health = await exec.call("health");
   if (!health.ok) throw new Error(`real-exec health: ${health.error}`);
-  log(`REAL ${env.REAL_NETWORK} ${live ? "LIVE" : "DRY RUN (REAL_MM_LIVE=false: nothing is sent)"} | signer ${String(boot.address).slice(0, 10)}… account ${account.slice(0, 10)}… chain ${health.chainId} | ${markets.map((m) => m.symbol).join(", ")} | $${env.REAL_MM_ORDER_USD}/order, max pos $${env.REAL_MM_MAX_POS_USD}, daily loss cap $${env.REAL_MM_DAILY_LOSS_USD}`);
+  log(`REAL ${env.REAL_NETWORK} ${live ? "LIVE" : "DRY RUN (REAL_MM_LIVE=false: nothing is sent)"} | signer ${String(boot.address).slice(0, 10)}… account ${account.slice(0, 10)}… chain ${health.chainId} | ${markets.map((m) => m.symbol).join(", ")} | mode ${env.REAL_MM_MODE}${env.REAL_MM_MODE === "wick" ? ` levels ${wickCfg.levelsBps.join("/")}bp x${wickCfg.sizeMults.join("/")}, exit ${wickCfg.exitBps}bp, stop ${wickCfg.stopBps}bp, max hold ${env.REAL_WICK_MAX_HOLD_S}s, guarding ${own.length} other account(s)` : ""} | $${env.REAL_MM_ORDER_USD}/order, max pos $${env.REAL_MM_MAX_POS_USD}, daily loss cap $${env.REAL_MM_DAILY_LOSS_USD}`);
 
   let seq = 0;
   const send = async (why: string, cmds: RealCmd[]) => {
@@ -166,6 +259,9 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
   const mm = new Map(markets.map((m) => [m.id, new MMState()]));
   const lastPos = new Map<string, number>();
   const resting = new Map<string, { bid?: Side; ask?: Side }>();
+  const wickPos = new Map<string, WickPos>();
+  const wickRest = new Map<string, { mark: number; base: number; sig: string; exit: boolean }>();
+  const busyLog = new Map<string, number>();
   let stopping = false;
   const stop = async (why: string) => {
     if (stopping) return;
@@ -199,8 +295,49 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
       const dayPnl = pnl - (st.baselineUsd ?? pnl);
       if (dayPnl < -env.REAL_MM_DAILY_LOSS_USD) { await stop(`daily loss ${dayPnl.toFixed(2)} past cap ${env.REAL_MM_DAILY_LOSS_USD}`); break; }
 
+      const ownData = own.length ? await Promise.all(own.map(async (o) => ({
+        orders: (await getJson<{ data: IdxOrder[] }>(`${base}/accounts/${o}/orders?f%5Bstatuses%5D=Active,Pending&p%5Bs%5D=500`)).data,
+        positions: (await getJson<{ data: IdxPosition[] }>(`${base}/positions/live?f%5Baccount_ids%5D=${o}&p%5Bs%5D=100`)).data,
+      }))) : [];
+      const marks = env.REAL_MM_MODE === "wick" ? new Map((await getJson<{ data: Market[] }>(`${base}/markets`)).data.map((x) => [x.id, x])) : new Map<string, Market>();
       for (const m of markets) {
         if ((m.trading_mode?.effective_mode ?? "ContinuousTrading") !== "ContinuousTrading") continue;
+        if (ownData.some((d) => ownBusy(m.id, d.orders, d.positions))) {
+          if (Date.now() - (busyLog.get(m.id) ?? 0) > 300_000) { log(`${m.symbol}: one of your other accounts has an order, stop or position here, so not quoting (no self-trade)`); busyLog.set(m.id, Date.now()); }
+          if (resting.has(m.id) || wickRest.has(m.id) || ordR.data.some((o) => o.market_id === m.id)) { await send(`${m.symbol}: own account busy, pull quotes`, [{ t: "cancel", market: m.id }]); resting.delete(m.id); wickRest.delete(m.id); }
+          continue;
+        }
+        if (env.REAL_MM_MODE === "wick") {
+          const fresh = marks.get(m.id) ?? m;
+          if ((fresh.trading_mode?.effective_mode ?? "ContinuousTrading") !== "ContinuousTrading") continue;
+          const rules: Rules = { tick: n(fresh.order_rules?.tick_size), lot: n(fresh.order_rules?.lot_size), minUsd: n(fresh.order_rules?.min_order_value) || 0 };
+          const mark = n(fresh.price);
+          const book = await getJson<{ data: IdxOrder[] }>(`${base}/markets/${m.id}/orderbook`);
+          const ours = ordR.data.filter((o) => o.market_id === m.id);
+          const clean = bookWithoutOurs(book.data, ours, "real", m.symbol);
+          const pos = posR.data.find((p) => p.market_id === m.id);
+          const posBase = pos ? (pos.direction === "Short" ? -1 : 1) * n(pos.size) : 0;
+          const prevW = wickPos.get(m.id);
+          let wp: WickPos;
+          if (Math.abs(posBase) < 1e-12) { wp = { base: 0, openMark: mark, openedAt: Date.now() }; }
+          else if (!prevW || Math.abs(prevW.base) < 1e-12 || Math.sign(prevW.base) !== Math.sign(posBase)) { wp = { base: posBase, openMark: mark, openedAt: Date.now() }; log(`${m.symbol} wick fill: now ${posBase} @ mark ${mark}`); }
+          else { wp = { ...prevW, base: posBase }; if (posBase !== prevW.base) log(`${m.symbol} position ${prevW.base} -> ${posBase}`); }
+          if (prevW && Math.abs(prevW.base) > 1e-12 && Math.abs(posBase) < 1e-12) log(`${m.symbol} flat again`);
+          wickPos.set(m.id, wp);
+          const plan = planWick(clean, mark, wp, rules, wickCfg, Date.now());
+          const sig = plan.orders.map((o) => `${o.side}${o.qty}@${o.px}${o.postOnly ? "p" : "t"}`).join(",");
+          const was = wickRest.get(m.id);
+          const isExit = plan.orders.some((o) => !o.postOnly);
+          const moved = was ? Math.abs(mark - was.mark) / mark * 1e4 > env.REAL_WICK_REQUOTE_BPS : true;
+          const gone = live && was && !was.exit && ours.length < plan.orders.filter((o) => o.postOnly).length;
+          if (!isExit && was && !moved && was.base === posBase && !gone && !was.exit) continue;
+          const cid = (s2: string) => `pdw${s2}${Date.now().toString(36)}${seq}`;
+          const cmds: RealCmd[] = [{ t: "cancel", market: m.id }, ...plan.orders.map((o) => ({ t: "place" as const, market: m.id, side: o.side, price: fmt(o.px, rules.tick), qty: fmt(o.qty, rules.lot), postOnly: o.postOnly, reduceOnly: o.reduceOnly, clientOrderId: cid(o.tag) }))];
+          const why = `${m.symbol} wick | mark ${mark} pos ${posBase} day ${dayPnl >= 0 ? "+" : ""}${dayPnl.toFixed(2)} | ${plan.note} | ${plan.orders.map((o) => `${o.postOnly ? "" : "TAKE "}${o.side} ${fmt(o.qty, rules.lot)}@${fmt(o.px, rules.tick)}`).join(", ") || "no orders"}`;
+          if (await send(why, cmds)) { wickRest.set(m.id, { mark, base: posBase, sig, exit: isExit }); if (live) log(why); }
+          else wickRest.delete(m.id);
+          continue;
+        }
         const rules: Rules = { tick: n(m.order_rules?.tick_size), lot: n(m.order_rules?.lot_size), minUsd: n(m.order_rules?.min_order_value) || 0 };
         const book = await getJson<{ data: IdxOrder[] }>(`${base}/markets/${m.id}/orderbook`);
         const ours = ordR.data.filter((o) => o.market_id === m.id);
