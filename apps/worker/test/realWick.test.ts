@@ -92,6 +92,12 @@ describe("REAL wick catcher", () => {
     expect(safe.length).toBeLessThan(flat.length);
   });
 
+  it("keeps off the side Jay's own position close would hit", () => {
+    const g = ownGuard("m1", [], mark, 100, [{ market_id: "m1", size: "15", direction: "Short" }, { market_id: "m2", size: "1", direction: "Long" }]);
+    expect(g.noSells).toBe(true);
+    expect(g.noBuys).toBe(false);
+  });
+
   it("switches off the side an own stop near mark would hit, but keeps exits (repriced clear of own orders)", () => {
     const g = ownGuard("m1", [{ market_id: "m1", status: "Pending", side: "Buy", price: null, conditional: { trigger_price: "1450.00" } }], mark, 100);
     expect(g.noSells).toBe(true);

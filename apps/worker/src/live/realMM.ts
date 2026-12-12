@@ -194,8 +194,15 @@ export function planWick(book: OrderBook, mark: number, pos: WickPos, rules: Rul
  */
 export interface OwnGuard { bidMax: number; askMin: number; noSells: boolean; noBuys: boolean; why: string }
 type OwnOrder = { market_id?: string; status: string; side: "Buy" | "Sell"; price: string | null; conditional: unknown };
-export function ownGuard(marketId: string, orders: OwnOrder[], mark: number, nearBps: number): OwnGuard {
+export function ownGuard(marketId: string, orders: OwnOrder[], mark: number, nearBps: number, positions: { market_id: string; size: string; direction: "Long" | "Short" | null }[] = []): OwnGuard {
   const g: OwnGuard = { bidMax: 0, askMin: Infinity, noSells: false, noBuys: false, why: "" };
+  // An open position will be closed by a market order some time (a click, a stop, a liquidation). Closing a short buys,
+  // so keep our sells off; closing a long sells, so keep our buys off. Then no close of Jay's can ever fill against us.
+  for (const p of positions) {
+    if (p.market_id !== marketId || !(Math.abs(n(p.size)) > 0)) continue;
+    if (p.direction === "Short") { g.noSells = true; g.why += "own short open; "; }
+    if (p.direction === "Long") { g.noBuys = true; g.why += "own long open; "; }
+  }
   for (const o of orders) {
     if (o.market_id !== marketId || !(o.status === "Active" || o.status === "Pending")) continue;
     const c = o.conditional as { trigger_price?: string | null } | null;
@@ -383,7 +390,7 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
           if (prevW && Math.abs(prevW.base) > 1e-12 && Math.abs(posBase) < 1e-12) log(`${m.symbol} flat again`);
           wickPos.set(m.id, wp);
           const raw0 = planWick(clean, mark, wp, rules, wickCfg, Date.now());
-          const guards = ownData.map((d) => ownGuard(m.id, d.orders, mark, env.REAL_WICK_OWN_STOP_NEAR_BPS));
+          const guards = ownData.map((d) => ownGuard(m.id, d.orders, mark, env.REAL_WICK_OWN_STOP_NEAR_BPS, d.positions));
           const g: OwnGuard = guards.reduce((a, b) => ({ bidMax: Math.max(a.bidMax, b.bidMax), askMin: Math.min(a.askMin, b.askMin), noSells: a.noSells || b.noSells, noBuys: a.noBuys || b.noBuys, why: a.why + b.why }), { bidMax: 0, askMin: Infinity, noSells: false, noBuys: false, why: "" });
           const plan = { ...raw0, orders: applyOwnGuard(raw0.orders, g, rules.tick), note: raw0.note + (g.why ? ` | own: ${g.why}` : "") };
           const sig = plan.orders.map((o) => `${o.side}${o.qty}@${o.px}${o.postOnly ? "p" : "t"}`).join(",");
