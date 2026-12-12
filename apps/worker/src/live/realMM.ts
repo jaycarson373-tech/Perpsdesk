@@ -166,7 +166,7 @@ export function planWick(book: OrderBook, mark: number, pos: WickPos, rules: Rul
       const px = side === "buy" ? roundDown(mark * (1 - bps / 1e4), rules.tick) : roundUp(mark * (1 + bps / 1e4), rules.tick);
       if (side === "buy" ? px >= bestAsk : px <= bestBid) return; // would take: post-only would reject it anyway
       const q = size(px, usd);
-      if (q > 0) { out.push({ side, px, qty: q, postOnly: true, reduceOnly: false, tag: `L${bps}` }); used += q * px; }
+      if (q > 0) { out.push({ side, px, qty: q, postOnly: true, reduceOnly: false, tag: `${side[0]}L${bps}` }); used += q * px; }
     });
     return out;
   };

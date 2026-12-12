@@ -126,3 +126,13 @@ describe("REAL wick equity sizing", () => {
     expect(wickSizes(600, c, 0).maxPosUsd).toBe(600);
   });
 });
+
+describe("REAL wick client order ids", () => {
+  it("every order in a flat ladder has a distinct tag (buy and sell at the same level used to collide)", () => {
+    const book: OrderBook = { venue: "real", symbol: "BTC-USDT-HL", bids: [[47_600, 5]], asks: [[47_601, 5]], ts: 0 };
+    const cfg: WickCfg = { levelsBps: [15, 20, 25], sizeMults: [1, 2, 3], orderUsd: 50_000, maxPosUsd: 300_000, exitBps: 3, stopBps: 20, maxHoldMs: 120_000, maxOrderUsd: 2_000_000 };
+    const { orders } = planWick(book, 47_600.5, { base: 0, openMark: 47_600.5, openedAt: 0 }, { tick: 0.1, lot: 0.0001, minUsd: 0 }, cfg, 0);
+    expect(orders).toHaveLength(6);
+    expect(new Set(orders.map((o) => o.tag)).size).toBe(6);
+  });
+});
