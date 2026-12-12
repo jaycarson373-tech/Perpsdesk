@@ -23,7 +23,8 @@ import { RealExec, summarizeReport, type RealCmd } from "./realExec.js";
 const Env = z.object({
   REAL_NETWORK: z.enum(["testnet", "mainnet"]).default("testnet"),
   REAL_ALLOW_MAINNET: z.string().optional(),
-  REAL_ACCOUNT_ID: z.string().regex(/^0x[0-9a-fA-F]{64}$/, "REAL_ACCOUNT_ID must be your 0x + 64 hex trading account id"),
+  // "auto": boot the signer once to read the key's address, then look the trading account up on REAL's indexer.
+  REAL_ACCOUNT_ID: z.string().regex(/^(0x[0-9a-fA-F]{64}|auto)$/, "REAL_ACCOUNT_ID must be your 0x + 64 hex trading account id, or auto").default("auto"),
   REAL_MM_LIVE: z.enum(["true", "false"]).default("false"),
   REAL_MM_MARKETS: z.string().default("ETH-USDT"),
   REAL_MM_BLOCKED: z.string().default("BTC-USDT,BTC-USDT-HL"),
@@ -196,7 +197,21 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
   if (env.REAL_NETWORK === "mainnet" && env.REAL_ALLOW_MAINNET !== MAINNET_PHRASE) throw new Error("mainnet refused: needs Jay's explicit go (REAL_ALLOW_MAINNET phrase)");
   const live = env.REAL_MM_LIVE === "true";
   const base = INDEXER[env.REAL_NETWORK];
-  const account = env.REAL_ACCOUNT_ID.toLowerCase();
+  const binPath = env.REAL_EXEC_BIN ?? join(process.cwd(), "..", "..", "tools", "real-exec", "target", "release", process.platform === "win32" ? "real-exec.exe" : "real-exec");
+  let account = env.REAL_ACCOUNT_ID.toLowerCase();
+  if (account === "auto") {
+    // Boot the signer with a placeholder account just to learn the key's address; it sends nothing.
+    const probe = new RealExec(binPath, { ...raw, REAL_ACCOUNT_ID: `0x${"0".repeat(64)}`, REAL_ALLOWED_MARKETS: "0xnone", REAL_MAX_ORDER_USD: "1" });
+    const b = await probe.start();
+    probe.stop();
+    const addr = String(b.address ?? "").toLowerCase();
+    if (!/^0x[0-9a-f]{64}$/.test(addr)) throw new Error(`could not read the key's address from real-exec (${b.error ?? "no address"})`);
+    const found = (await getJson<{ data: { id: string }[] }>(`${base}/accounts?f%5Baddress%5D=${addr}`)).data;
+    if (found.length !== 1) throw new Error(`REAL has ${found.length} trading accounts for this key's address ${addr.slice(0, 10)}…: set REAL_ACCOUNT_ID to the one to use`);
+    account = found[0].id.toLowerCase();
+    log(`REAL_ACCOUNT_ID=auto -> ${account}`);
+  }
+  raw = { ...raw, REAL_ACCOUNT_ID: account };
   const dir = join(env.DATA_DIR, "real-live");
   mkdirSync(dir, { recursive: true });
   const audit = (row: object) => appendFileSync(join(dir, "audit.jsonl"), `${JSON.stringify({ ts: new Date().toISOString(), network: env.REAL_NETWORK, live, ...row })}\n`);
@@ -212,7 +227,7 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
     return m;
   });
 
-  const bin = env.REAL_EXEC_BIN ?? join(process.cwd(), "..", "..", "tools", "real-exec", "target", "release", process.platform === "win32" ? "real-exec.exe" : "real-exec");
+  const bin = binPath;
   const own = env.REAL_OWN_ACCOUNTS.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
   for (const o of own) if (!/^0x[0-9a-f]{64}$/.test(o)) throw new Error(`REAL_OWN_ACCOUNTS: ${o.slice(0, 12)}… is not a 0x + 64 hex account id`);
   if (own.includes(account)) throw new Error("REAL_OWN_ACCOUNTS must list your OTHER accounts, not this one");

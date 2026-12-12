@@ -5,6 +5,8 @@
  *   npm run real:mm                         # key from REAL_PRIVATE_KEY / REAL_KEYSTORE+REAL_KEY_ALIAS already in env
  *   npm run real:mm -- --env ..\..\.env.real   # load settings (not necessarily the key) from a file first
  *
+ * REAL_ACCOUNT_ID defaults to auto: the account is looked up from the key's address.
+ *
  * Wick catcher (copy of the 0x7198 testnet bot's method, at our size): REAL_MM_MODE=wick, REAL_MM_MARKETS=ETH-USDT-HL,
  * REAL_MM_BLOCKED=, REAL_OWN_ACCOUNTS=<your other REAL account ids>. It refuses any market where one of those accounts
  * has an order, a pending stop or a position, so it can never trade against them.
