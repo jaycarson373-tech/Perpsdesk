@@ -7,9 +7,9 @@
  *
  * REAL_ACCOUNT_ID defaults to auto: the account is looked up from the key's address.
  *
- * Wick catcher (copy of the 0x7198 testnet bot's method, at our size): REAL_MM_MODE=wick, REAL_MM_MARKETS=ETH-USDT-HL,
- * REAL_MM_BLOCKED=, REAL_OWN_ACCOUNTS=<your other REAL account ids>. It refuses any market where one of those accounts
- * has an order, a pending stop or a position, so it can never trade against them.
+ * Wick catcher (the 0x7198 / quanticular testnet method): REAL_MM_MODE=wick, REAL_MM_MARKETS=BTC-USDT-HL, REAL_MM_BLOCKED=,
+ * REAL_WICK_EQUITY_X=300 sizes each side's ladder at 300x equity and compounds. REAL_WICK_GUARD=off (default) ignores
+ * your other accounts; full/orders + REAL_OWN_ACCOUNTS keeps clear of them.
  *
  * Starts as a DRY RUN unless REAL_MM_LIVE=true. Stop: Ctrl+C, or create <DATA_DIR>/REAL_KILL. Both cancel all orders.
  */

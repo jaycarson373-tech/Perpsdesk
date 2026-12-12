@@ -50,7 +50,11 @@ const Env = z.object({
   REAL_WICK_OWN_STOP_NEAR_BPS: z.coerce.number().positive().default(100),
   // "full": also keep off the side your open positions' closes and nearby stops would hit. "orders": only never price
   // through your other accounts' resting orders (both ladder sides stay on; a big market close of yours can then fill us).
-  REAL_WICK_GUARD: z.enum(["full", "orders"]).default("full"),
+  // "off": ignore your other accounts entirely (an accidental match with them is fine; the bot never aims at them).
+  REAL_WICK_GUARD: z.enum(["full", "orders", "off"]).default("off"),
+  // Size off equity like quanticular: each side's whole ladder = equity x this (e.g. 300 = 300x), split by
+  // REAL_WICK_SIZE_MULTS, re-sized every requote so it compounds. Capped under the market's max leverage. 0 = use $ sizes.
+  REAL_WICK_EQUITY_X: z.coerce.number().min(0).default(0),
   // Jay's OTHER REAL account ids (comma separated). Wick mode shares markets with them but never prices an order that can
   // match theirs and pulls the side their nearby stops would hit; the "as" quoter stays out of markets they use.
   REAL_OWN_ACCOUNTS: z.string().default(""),
@@ -62,7 +66,7 @@ export type RealMMEnv = z.infer<typeof Env>;
 const INDEXER = { testnet: "https://indexer.api.testnet.real.xyz/api/v1", mainnet: "https://indexer.api.real.xyz/api/v1" };
 const MAINNET_PHRASE = "yes-i-authorize-mainnet";
 
-interface Market { id: string; symbol: string; price: string; order_rules?: { tick_size?: string; lot_size?: string; min_order_value?: string }; fees?: { maker_rates?: string[] }; trading_mode?: { effective_mode?: string } }
+interface Market { id: string; symbol: string; price: string; order_rules?: { tick_size?: string; lot_size?: string; min_order_value?: string }; fees?: { maker_rates?: string[] }; trading_mode?: { effective_mode?: string }; risk_engine?: { max_leverage?: string }; protections?: { max_position_notional?: string } }
 interface IdxOrder { id: string; side: "Buy" | "Sell"; price: string | null; remaining_quantity: string; status: string; type: string; conditional: unknown; client_order_id?: string | null; market_id?: string }
 interface IdxAccount { realised_pnl: string; unrealised_pnl?: string | null; equity?: string | null; can_trade: boolean }
 interface IdxPosition { market_id: string; size: string; direction: "Long" | "Short" | null; realised_pnl: string; live_values?: { unrealised_pnl?: string | null; mark_price?: string | null } | null }
@@ -241,12 +245,20 @@ export function applyOwnGuard(orders: WickOrder[], g: OwnGuard, tick: number): W
   return out;
 }
 
+/** Equity sizing: one side's whole ladder is sideUsd, split by the level size multipliers, never past the venue's max position. */
+export function wickSizes(sideUsd: number, cfg: Pick<WickCfg, "levelsBps" | "sizeMults">, venueMaxPosUsd: number): { orderUsd: number; maxPosUsd: number } {
+  const cap = venueMaxPosUsd > 0 ? Math.min(sideUsd, venueMaxPosUsd * 0.95) : sideUsd;
+  const sum = cfg.levelsBps.reduce((a, _, i) => a + (cfg.sizeMults[i] ?? 1), 0) || 1;
+  return { orderUsd: cap / sum, maxPosUsd: cap };
+}
+
 export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: string) => void = (m) => console.log(`${new Date().toISOString()} ${m}`)) {
   const env = Env.parse(raw);
   if (!raw.REAL_PRIVATE_KEY && !(raw.REAL_KEYSTORE && raw.REAL_KEY_ALIAS)) throw new Error("no key: set REAL_PRIVATE_KEY or REAL_KEYSTORE + REAL_KEY_ALIAS in this process's env (never in chat or git)");
   if (env.REAL_NETWORK === "mainnet" && env.REAL_ALLOW_MAINNET !== MAINNET_PHRASE) throw new Error("mainnet refused: needs Jay's explicit go (REAL_ALLOW_MAINNET phrase)");
   // Size caps: testnet money is free, so testnet can size up; mainnet keeps the small caps until Jay raises them in code.
   if (env.REAL_NETWORK === "mainnet" && (env.REAL_MM_ORDER_USD > 100 || env.REAL_MM_MAX_POS_USD > 1000 || env.REAL_MM_DAILY_LOSS_USD > 200 || env.REAL_MAX_ORDER_USD > 100)) throw new Error("mainnet size caps: order <= $100, max position <= $1000, daily loss <= $200, signer per-order <= $100");
+  if (env.REAL_NETWORK === "mainnet" && env.REAL_WICK_EQUITY_X > 0) throw new Error("REAL_WICK_EQUITY_X is testnet only");
   const live = env.REAL_MM_LIVE === "true";
   const base = INDEXER[env.REAL_NETWORK];
   const binPath = env.REAL_EXEC_BIN ?? join(process.cwd(), "..", "..", "tools", "real-exec", "target", "release", process.platform === "win32" ? "real-exec.exe" : "real-exec");
@@ -283,15 +295,18 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
   const own = env.REAL_OWN_ACCOUNTS.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
   for (const o of own) if (!/^0x[0-9a-f]{64}$/.test(o)) throw new Error(`REAL_OWN_ACCOUNTS: ${o.slice(0, 12)}… is not a 0x + 64 hex account id`);
   if (own.includes(account)) throw new Error("REAL_OWN_ACCOUNTS must list your OTHER accounts, not this one");
-  if (env.REAL_MM_MODE === "wick" && own.length === 0) throw new Error("wick mode needs REAL_OWN_ACCOUNTS (your other REAL account ids) so it can never fill against them");
+  const guardOn = env.REAL_MM_MODE !== "wick" || env.REAL_WICK_GUARD !== "off";
+  if (env.REAL_MM_MODE === "wick" && guardOn && own.length === 0) throw new Error("REAL_WICK_GUARD full/orders needs REAL_OWN_ACCOUNTS (your other REAL account ids); or set REAL_WICK_GUARD=off");
+  const eqX = env.REAL_MM_MODE === "wick" ? env.REAL_WICK_EQUITY_X : 0;
+  const signerCap = eqX > 0 ? Math.max(env.REAL_MAX_ORDER_USD, 2_000_000) : env.REAL_MAX_ORDER_USD;
   const wickCfg: WickCfg = {
     levelsBps: env.REAL_WICK_LEVELS_BPS.split(",").map(Number).filter((x) => x > 0),
     sizeMults: env.REAL_WICK_SIZE_MULTS.split(",").map(Number),
     orderUsd: env.REAL_MM_ORDER_USD, maxPosUsd: env.REAL_MM_MAX_POS_USD, exitBps: env.REAL_WICK_EXIT_BPS,
-    stopBps: env.REAL_WICK_STOP_BPS, maxHoldMs: env.REAL_WICK_MAX_HOLD_S * 1000, maxOrderUsd: env.REAL_MAX_ORDER_USD,
+    stopBps: env.REAL_WICK_STOP_BPS, maxHoldMs: env.REAL_WICK_MAX_HOLD_S * 1000, maxOrderUsd: signerCap,
   };
-  if (env.REAL_MM_MODE === "wick" && wickCfg.sizeMults.some((x, i) => i < wickCfg.levelsBps.length && x * env.REAL_MM_ORDER_USD > env.REAL_MAX_ORDER_USD)) throw new Error("a wick level is bigger than REAL_MAX_ORDER_USD: lower REAL_WICK_SIZE_MULTS or REAL_MM_ORDER_USD");
-  const exec = new RealExec(bin, { ...raw, REAL_ALLOWED_MARKETS: markets.map((m) => m.id).join(","), REAL_MAX_ORDER_USD: String(env.REAL_MAX_ORDER_USD) });
+  if (env.REAL_MM_MODE === "wick" && eqX === 0 && wickCfg.sizeMults.some((x, i) => i < wickCfg.levelsBps.length && x * env.REAL_MM_ORDER_USD > env.REAL_MAX_ORDER_USD)) throw new Error("a wick level is bigger than REAL_MAX_ORDER_USD: lower REAL_WICK_SIZE_MULTS or REAL_MM_ORDER_USD");
+  const exec = new RealExec(bin, { ...raw, REAL_ALLOWED_MARKETS: markets.map((m) => m.id).join(","), REAL_MAX_ORDER_USD: String(signerCap) });
   const acct = (await getJson<{ data: IdxAccount }>(`${base}/accounts/${account}`)).data;
   if (!acct.can_trade) {
     if (live) throw new Error(`REAL says account ${account.slice(0, 10)}… cannot trade right now`);
@@ -300,7 +315,7 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
   const boot = await exec.start();
   const health = await exec.call("health");
   if (!health.ok) throw new Error(`real-exec health: ${health.error}`);
-  log(`REAL ${env.REAL_NETWORK} ${live ? "LIVE" : "DRY RUN (REAL_MM_LIVE=false: nothing is sent)"} | signer ${String(boot.address).slice(0, 10)}… account ${account.slice(0, 10)}… chain ${health.chainId} | ${markets.map((m) => m.symbol).join(", ")} | mode ${env.REAL_MM_MODE}${env.REAL_MM_MODE === "wick" ? ` levels ${wickCfg.levelsBps.join("/")}bp x${wickCfg.sizeMults.join("/")}, exit ${wickCfg.exitBps}bp, stop ${wickCfg.stopBps}bp, max hold ${env.REAL_WICK_MAX_HOLD_S}s, guarding ${own.length} other account(s)` : ""} | $${env.REAL_MM_ORDER_USD}/order, max pos $${env.REAL_MM_MAX_POS_USD}, daily loss cap $${env.REAL_MM_DAILY_LOSS_USD}`);
+  log(`REAL ${env.REAL_NETWORK} ${live ? "LIVE" : "DRY RUN (REAL_MM_LIVE=false: nothing is sent)"} | signer ${String(boot.address).slice(0, 10)}… account ${account.slice(0, 10)}… chain ${health.chainId} | ${markets.map((m) => m.symbol).join(", ")} | mode ${env.REAL_MM_MODE}${env.REAL_MM_MODE === "wick" ? ` levels ${wickCfg.levelsBps.join("/")}bp x${wickCfg.sizeMults.join("/")}, exit ${wickCfg.exitBps}bp, stop ${wickCfg.stopBps}bp, max hold ${env.REAL_WICK_MAX_HOLD_S}s, ${guardOn ? `guarding ${own.length} other account(s)` : "other accounts ignored"}` : ""} | ${eqX > 0 ? `sizing ${eqX}x equity per side (compounding)` : `$${env.REAL_MM_ORDER_USD}/order, max pos $${env.REAL_MM_MAX_POS_USD}`}, daily loss cap $${env.REAL_MM_DAILY_LOSS_USD}`);
 
   let seq = 0;
   const send = async (why: string, cmds: RealCmd[]) => {
@@ -365,7 +380,7 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
       const dayPnl = pnl - (st.baselineUsd ?? pnl);
       if (dayPnl < -env.REAL_MM_DAILY_LOSS_USD) { await stop(`daily loss ${dayPnl.toFixed(2)} past cap ${env.REAL_MM_DAILY_LOSS_USD}`); break; }
 
-      const ownData = own.length ? await Promise.all(own.map(async (o) => ({
+      const ownData = guardOn && own.length ? await Promise.all(own.map(async (o) => ({
         orders: (await getJson<{ data: IdxOrder[] }>(`${base}/accounts/${o}/orders?f%5Bstatuses%5D=Active,Pending&p%5Bs%5D=500`)).data,
         positions: (await getJson<{ data: IdxPosition[] }>(`${base}/positions/live?f%5Baccount_ids%5D=${o}&p%5Bs%5D=100`)).data,
       }))) : [];
@@ -395,7 +410,15 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
           else { wp = { ...prevW, base: posBase }; if (posBase !== prevW.base) log(`${m.symbol} position ${prevW.base} -> ${posBase}`); }
           if (prevW && Math.abs(prevW.base) > 1e-12 && Math.abs(posBase) < 1e-12) log(`${m.symbol} flat again`);
           wickPos.set(m.id, wp);
-          const raw0 = planWick(clean, mark, wp, rules, wickCfg, Date.now());
+          let cfg = wickCfg;
+          if (eqX > 0) {
+            const eq = n(accR.equity);
+            if (!(eq > 0)) { log(`${m.symbol}: no equity reading, not quoting this tick`); continue; }
+            const x = Math.min(eqX, (n(fresh.risk_engine?.max_leverage) || eqX) * 0.9);
+            const sideUsd = eq * x;
+            cfg = { ...wickCfg, ...wickSizes(sideUsd, wickCfg, n(fresh.protections?.max_position_notional)) };
+          }
+          const raw0 = planWick(clean, mark, wp, rules, cfg, Date.now());
           const guards = ownData.map((d) => env.REAL_WICK_GUARD === "full"
             ? ownGuard(m.id, d.orders, mark, env.REAL_WICK_OWN_STOP_NEAR_BPS, d.positions)
             : ownGuard(m.id, d.orders.filter((o) => !o.conditional), mark, env.REAL_WICK_OWN_STOP_NEAR_BPS, []));

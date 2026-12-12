@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOwnGuard, chunks, ownGuard, planWick, type WickCfg } from "../src/live/realMM.js";
+import { applyOwnGuard, chunks, ownGuard, planWick, wickSizes, type WickCfg } from "../src/live/realMM.js";
 import type { OrderBook } from "../src/types.js";
 
 // ETH around 1445, book 1444.5 / 1445.0, REAL testnet-like rules.
@@ -117,3 +117,12 @@ describe("REAL wick catcher", () => {
 function roundTo(x: number, dir: "up" | "down") {
   return (dir === "up" ? Math.ceil(x * 100 - 1e-9) : Math.floor(x * 100 + 1e-9)) / 100;
 }
+
+describe("REAL wick equity sizing", () => {
+  it("whole side = equity x X, split by mults, capped under the venue max position", () => {
+    const c = { levelsBps: [15, 20, 25], sizeMults: [1, 2, 3] };
+    expect(wickSizes(1000 * 300, c, 2_000_000)).toEqual({ orderUsd: 50_000, maxPosUsd: 300_000 });
+    expect(wickSizes(12_000 * 300, c, 2_000_000)).toEqual({ orderUsd: 1_900_000 / 6, maxPosUsd: 1_900_000 });
+    expect(wickSizes(600, c, 0).maxPosUsd).toBe(600);
+  });
+});
