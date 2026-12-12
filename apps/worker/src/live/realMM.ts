@@ -46,8 +46,10 @@ const Env = z.object({
   REAL_WICK_STOP_BPS: z.coerce.number().positive().default(40),
   REAL_WICK_MAX_HOLD_S: z.coerce.number().positive().default(120),
   REAL_WICK_REQUOTE_BPS: z.coerce.number().positive().default(3),
-  // Jay's OTHER REAL account ids (comma separated). The bot never quotes a market where any of them has an open order,
-  // a pending stop or a position, so it can never fill against them (no self-trade across Jay's accounts).
+  // One of your other accounts' stops within this many bp of mark switches off the side of our ladder it would hit.
+  REAL_WICK_OWN_STOP_NEAR_BPS: z.coerce.number().positive().default(100),
+  // Jay's OTHER REAL account ids (comma separated). Wick mode shares markets with them but never prices an order that can
+  // match theirs and pulls the side their nearby stops would hit; the "as" quoter stays out of markets they use.
   REAL_OWN_ACCOUNTS: z.string().default(""),
   REAL_EXEC_BIN: z.string().optional(),
   DATA_DIR: z.string().default("./data"),
@@ -185,10 +187,48 @@ export function planWick(book: OrderBook, mark: number, pos: WickPos, rules: Rul
   return { orders: [...rest, ...ladder(long ? "buy" : "sell", Math.abs(b) * mark)], note: `${long ? "long" : "short"} ${qty}, waiting (gap ${gapBps.toFixed(1)}bp, held ${(held / 1000).toFixed(0)}s)` };
 }
 
-/** Jay's other accounts that are active in a market (open order, pending stop or position). Any hit = don't quote there. */
-export function ownBusy(marketId: string, orders: { market_id?: string; status: string }[], positions: { market_id: string; size: string }[]): boolean {
-  const done = new Set(["Cancelled", "Filled", "Rejected", "Expired"]);
-  return orders.some((o) => o.market_id === marketId && !done.has(o.status)) || positions.some((p) => p.market_id === marketId && Math.abs(n(p.size)) > 0);
+/**
+ * What Jay's other accounts have in one market, so the bot can share the market without ever trading against them:
+ * their best resting bid/ask (we never sell at or under their bid, never buy at or over their ask) and whether one of
+ * their pending stops is close enough to fire into our ladder (a buy stop near mark would market-buy into our sells).
+ */
+export interface OwnGuard { bidMax: number; askMin: number; noSells: boolean; noBuys: boolean; why: string }
+type OwnOrder = { market_id?: string; status: string; side: "Buy" | "Sell"; price: string | null; conditional: unknown };
+export function ownGuard(marketId: string, orders: OwnOrder[], mark: number, nearBps: number): OwnGuard {
+  const g: OwnGuard = { bidMax: 0, askMin: Infinity, noSells: false, noBuys: false, why: "" };
+  for (const o of orders) {
+    if (o.market_id !== marketId || !(o.status === "Active" || o.status === "Pending")) continue;
+    const c = o.conditional as { trigger_price?: string | null } | null;
+    if (c) {
+      const t = n(c.trigger_price);
+      // A stop with no fixed trigger (trailing) or one near mark could fire any moment: keep that side of our ladder off.
+      if (!(t > 0) || Math.abs(t / mark - 1) * 1e4 <= nearBps) {
+        if (o.side === "Buy") g.noSells = true; else g.noBuys = true;
+        g.why += `${o.side.toLowerCase()} stop ${t > 0 ? `@${t}` : "(trailing)"} near; `;
+      }
+      continue;
+    }
+    const px = n(o.price);
+    if (!(px > 0)) continue;
+    if (o.side === "Buy") g.bidMax = Math.max(g.bidMax, px); else g.askMin = Math.min(g.askMin, px);
+  }
+  return g;
+}
+
+/** Drops or reprices our orders so none can match one of Jay's other accounts. Exits (reduce-only) are repriced, not dropped. */
+export function applyOwnGuard(orders: WickOrder[], g: OwnGuard, tick: number): WickOrder[] {
+  const out: WickOrder[] = [];
+  for (const o of orders) {
+    if (o.side === "sell") {
+      if (g.noSells && !o.reduceOnly) continue;
+      if (o.px <= g.bidMax) { if (!o.reduceOnly) continue; out.push({ ...o, px: roundUp(g.bidMax + tick, tick) }); continue; }
+    } else {
+      if (g.noBuys && !o.reduceOnly) continue;
+      if (o.px >= g.askMin) { if (!o.reduceOnly) continue; out.push({ ...o, px: roundDown(g.askMin - tick, tick) }); continue; }
+    }
+    out.push(o);
+  }
+  return out;
 }
 
 export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: string) => void = (m) => console.log(`${new Date().toISOString()} ${m}`)) {
@@ -317,9 +357,10 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
       const marks = env.REAL_MM_MODE === "wick" ? new Map((await getJson<{ data: Market[] }>(`${base}/markets`)).data.map((x) => [x.id, x])) : new Map<string, Market>();
       for (const m of markets) {
         if ((m.trading_mode?.effective_mode ?? "ContinuousTrading") !== "ContinuousTrading") continue;
-        if (ownData.some((d) => ownBusy(m.id, d.orders, d.positions))) {
-          if (Date.now() - (busyLog.get(m.id) ?? 0) > 300_000) { log(`${m.symbol}: one of your other accounts has an order, stop or position here, so not quoting (no self-trade)`); busyLog.set(m.id, Date.now()); }
-          if (resting.has(m.id) || wickRest.has(m.id) || ordR.data.some((o) => o.market_id === m.id)) { await send(`${m.symbol}: own account busy, pull quotes`, [{ t: "cancel", market: m.id }]); resting.delete(m.id); wickRest.delete(m.id); }
+        if (env.REAL_MM_MODE !== "wick" && ownData.some((d) => d.orders.some((o) => o.market_id === m.id) || d.positions.some((p) => p.market_id === m.id && Math.abs(n(p.size)) > 0))) {
+          // The two-sided quoter has no per-price guard, so it keeps the old rule: stay out of markets your other accounts use.
+          if (Date.now() - (busyLog.get(m.id) ?? 0) > 300_000) { log(`${m.symbol}: one of your other accounts is active here, so not quoting (no self-trade)`); busyLog.set(m.id, Date.now()); }
+          if (resting.has(m.id) || ordR.data.some((o) => o.market_id === m.id)) { await send(`${m.symbol}: own account active, pull quotes`, [{ t: "cancel", market: m.id }]); resting.delete(m.id); }
           continue;
         }
         if (env.REAL_MM_MODE === "wick") {
@@ -339,7 +380,10 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
           else { wp = { ...prevW, base: posBase }; if (posBase !== prevW.base) log(`${m.symbol} position ${prevW.base} -> ${posBase}`); }
           if (prevW && Math.abs(prevW.base) > 1e-12 && Math.abs(posBase) < 1e-12) log(`${m.symbol} flat again`);
           wickPos.set(m.id, wp);
-          const plan = planWick(clean, mark, wp, rules, wickCfg, Date.now());
+          const raw0 = planWick(clean, mark, wp, rules, wickCfg, Date.now());
+          const guards = ownData.map((d) => ownGuard(m.id, d.orders, mark, env.REAL_WICK_OWN_STOP_NEAR_BPS));
+          const g: OwnGuard = guards.reduce((a, b) => ({ bidMax: Math.max(a.bidMax, b.bidMax), askMin: Math.min(a.askMin, b.askMin), noSells: a.noSells || b.noSells, noBuys: a.noBuys || b.noBuys, why: a.why + b.why }), { bidMax: 0, askMin: Infinity, noSells: false, noBuys: false, why: "" });
+          const plan = { ...raw0, orders: applyOwnGuard(raw0.orders, g, rules.tick), note: raw0.note + (g.why ? ` | own: ${g.why}` : "") };
           const sig = plan.orders.map((o) => `${o.side}${o.qty}@${o.px}${o.postOnly ? "p" : "t"}`).join(",");
           const was = wickRest.get(m.id);
           const isExit = plan.orders.some((o) => !o.postOnly);

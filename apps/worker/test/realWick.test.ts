@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chunks, ownBusy, planWick, type WickCfg } from "../src/live/realMM.js";
+import { applyOwnGuard, chunks, ownGuard, planWick, type WickCfg } from "../src/live/realMM.js";
 import type { OrderBook } from "../src/types.js";
 
 // ETH around 1445, book 1444.5 / 1445.0, REAL testnet-like rules.
@@ -73,11 +73,38 @@ describe("REAL wick catcher", () => {
     for (const q of parts) expect(q * 1445).toBeLessThan(25);
   });
 
-  it("refuses a market where another of Jay's accounts has an order, a pending stop or a position", () => {
-    expect(ownBusy("m1", [{ market_id: "m1", status: "Active" }], [])).toBe(true);
-    expect(ownBusy("m1", [{ market_id: "m1", status: "Pending" }], [])).toBe(true);
-    expect(ownBusy("m1", [], [{ market_id: "m1", size: "0.5" }])).toBe(true);
-    expect(ownBusy("m1", [{ market_id: "m1", status: "Cancelled" }, { market_id: "m2", status: "Active" }], [{ market_id: "m2", size: "1" }, { market_id: "m1", size: "0" }])).toBe(false);
+  it("shares a market with Jay's other accounts but never prices an order that can match theirs", () => {
+    const flat = planWick(book, mark, { base: 0, openMark: mark, openedAt: 0 }, rules, cfg, 0).orders;
+    // Other account: resting buy at 1447 (above our lowest sell) and a sell at 1442 (below our highest buy).
+    const g = ownGuard("m1", [
+      { market_id: "m1", status: "Active", side: "Buy", price: "1447.00", conditional: null },
+      { market_id: "m1", status: "Active", side: "Sell", price: "1442.00", conditional: null },
+      { market_id: "m2", status: "Active", side: "Buy", price: "9999", conditional: null },
+      { market_id: "m1", status: "Cancelled", side: "Sell", price: "1.00", conditional: null },
+    ], mark, 100);
+    expect(g.bidMax).toBe(1447);
+    expect(g.askMin).toBe(1442);
+    const safe = applyOwnGuard(flat, g, 0.01);
+    for (const o of safe) {
+      if (o.side === "sell") expect(o.px).toBeGreaterThan(1447);
+      else expect(o.px).toBeLessThan(1442);
+    }
+    expect(safe.length).toBeLessThan(flat.length);
+  });
+
+  it("switches off the side an own stop near mark would hit, but keeps exits (repriced clear of own orders)", () => {
+    const g = ownGuard("m1", [{ market_id: "m1", status: "Pending", side: "Buy", price: null, conditional: { trigger_price: "1450.00" } }], mark, 100);
+    expect(g.noSells).toBe(true);
+    expect(g.noBuys).toBe(false);
+    const flat = planWick(book, mark, { base: 0, openMark: mark, openedAt: 0 }, rules, cfg, 0).orders;
+    expect(applyOwnGuard(flat, g, 0.01).every((o) => o.side === "buy")).toBe(true);
+    const far = ownGuard("m1", [{ market_id: "m1", status: "Pending", side: "Buy", price: null, conditional: { trigger_price: "1500.00" } }], mark, 100);
+    expect(far.noSells).toBe(false);
+    const exit = planWick(book, mark, { base: 0.006, openMark: mark, openedAt: 0 }, rules, cfg, 5_000).orders; // sell 0.006 @ 1444.5 as taker
+    const g2 = ownGuard("m1", [{ market_id: "m1", status: "Active", side: "Buy", price: "1444.60", conditional: null }], mark, 100);
+    const fixed = applyOwnGuard(exit, { ...g2, noSells: true }, 0.01);
+    expect(fixed).toHaveLength(1);
+    expect(fixed[0].px).toBeCloseTo(1444.61, 2); // never at or under the other account's bid
   });
 });
 
