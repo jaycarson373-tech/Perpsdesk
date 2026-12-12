@@ -48,6 +48,9 @@ const Env = z.object({
   REAL_WICK_REQUOTE_BPS: z.coerce.number().positive().default(3),
   // One of your other accounts' stops within this many bp of mark switches off the side of our ladder it would hit.
   REAL_WICK_OWN_STOP_NEAR_BPS: z.coerce.number().positive().default(100),
+  // "full": also keep off the side your open positions' closes and nearby stops would hit. "orders": only never price
+  // through your other accounts' resting orders (both ladder sides stay on; a big market close of yours can then fill us).
+  REAL_WICK_GUARD: z.enum(["full", "orders"]).default("full"),
   // Jay's OTHER REAL account ids (comma separated). Wick mode shares markets with them but never prices an order that can
   // match theirs and pulls the side their nearby stops would hit; the "as" quoter stays out of markets they use.
   REAL_OWN_ACCOUNTS: z.string().default(""),
@@ -393,7 +396,9 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
           if (prevW && Math.abs(prevW.base) > 1e-12 && Math.abs(posBase) < 1e-12) log(`${m.symbol} flat again`);
           wickPos.set(m.id, wp);
           const raw0 = planWick(clean, mark, wp, rules, wickCfg, Date.now());
-          const guards = ownData.map((d) => ownGuard(m.id, d.orders, mark, env.REAL_WICK_OWN_STOP_NEAR_BPS, d.positions));
+          const guards = ownData.map((d) => env.REAL_WICK_GUARD === "full"
+            ? ownGuard(m.id, d.orders, mark, env.REAL_WICK_OWN_STOP_NEAR_BPS, d.positions)
+            : ownGuard(m.id, d.orders.filter((o) => !o.conditional), mark, env.REAL_WICK_OWN_STOP_NEAR_BPS, []));
           const g: OwnGuard = guards.reduce((a, b) => ({ bidMax: Math.max(a.bidMax, b.bidMax), askMin: Math.min(a.askMin, b.askMin), noSells: a.noSells || b.noSells, noBuys: a.noBuys || b.noBuys, why: a.why + b.why }), { bidMax: 0, askMin: Infinity, noSells: false, noBuys: false, why: "" });
           const plan = { ...raw0, orders: applyOwnGuard(raw0.orders, g, rules.tick), note: raw0.note + (g.why ? ` | own: ${g.why}` : "") };
           const sig = plan.orders.map((o) => `${o.side}${o.qty}@${o.px}${o.postOnly ? "p" : "t"}`).join(",");
