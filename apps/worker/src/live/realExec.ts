@@ -23,7 +23,10 @@ export class RealExec {
   /** Starts the signer and waits for its boot line. Rejects with the signer's own message (never the key). */
   start(): Promise<RealReply> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.bin, [], { env: this.env, stdio: ["pipe", "pipe", "pipe"] });
+      // Windows sends Ctrl+C to every process in the console, which killed the signer before our cancel-all could go out.
+      // Detached (no console) it never sees Ctrl+C; it still exits on its own when our stdin pipe closes.
+      const win = process.platform === "win32";
+      const child = spawn(this.bin, [], { env: this.env, stdio: ["pipe", "pipe", "pipe"], detached: win, windowsHide: true });
       this.child = child;
       let booted = false;
       child.on("error", (e) => { if (!booted) reject(new Error(`real-exec did not start (${this.bin}): ${e.message}`)); });

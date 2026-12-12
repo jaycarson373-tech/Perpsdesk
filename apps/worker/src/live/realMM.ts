@@ -331,7 +331,10 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
     if (stopping) return;
     stopping = true;
     log(`stopping: ${why}`);
-    await cancelAll(`stop: ${why}`);
+    if (!(await cancelAll(`stop: ${why}`)) && live) {
+      // The signer died (old Windows Ctrl+C behaviour, a crash): start a fresh one just to pull our orders.
+      try { await exec.start(); await cancelAll(`stop retry: ${why}`); } catch (e) { log(`could not cancel on stop (${(e as Error).message}): orders may still rest, they are cancelled on next start`); }
+    }
     exec.stop();
   };
   process.once("SIGINT", () => void stop("Ctrl+C").then(() => process.exit(0)));
