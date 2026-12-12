@@ -28,9 +28,9 @@ const Env = z.object({
   REAL_MM_LIVE: z.enum(["true", "false"]).default("false"),
   REAL_MM_MARKETS: z.string().default("ETH-USDT"),
   REAL_MM_BLOCKED: z.string().default("BTC-USDT,BTC-USDT-HL"),
-  REAL_MM_ORDER_USD: z.coerce.number().positive().max(100).default(11),
-  REAL_MM_MAX_POS_USD: z.coerce.number().positive().max(1000).default(40),
-  REAL_MM_DAILY_LOSS_USD: z.coerce.number().positive().max(200).default(10),
+  REAL_MM_ORDER_USD: z.coerce.number().positive().default(11),
+  REAL_MM_MAX_POS_USD: z.coerce.number().positive().default(40),
+  REAL_MM_DAILY_LOSS_USD: z.coerce.number().positive().default(10),
   REAL_MM_TICK_MS: z.coerce.number().int().min(2000).default(3000),
   REAL_MM_HALF_SPREAD_BPS: z.coerce.number().min(0.5).default(3),
   REAL_MM_GAMMA: z.coerce.number().min(0).default(1),
@@ -235,6 +235,8 @@ export async function runRealMM(raw: NodeJS.ProcessEnv = process.env, log: (m: s
   const env = Env.parse(raw);
   if (!raw.REAL_PRIVATE_KEY && !(raw.REAL_KEYSTORE && raw.REAL_KEY_ALIAS)) throw new Error("no key: set REAL_PRIVATE_KEY or REAL_KEYSTORE + REAL_KEY_ALIAS in this process's env (never in chat or git)");
   if (env.REAL_NETWORK === "mainnet" && env.REAL_ALLOW_MAINNET !== MAINNET_PHRASE) throw new Error("mainnet refused: needs Jay's explicit go (REAL_ALLOW_MAINNET phrase)");
+  // Size caps: testnet money is free, so testnet can size up; mainnet keeps the small caps until Jay raises them in code.
+  if (env.REAL_NETWORK === "mainnet" && (env.REAL_MM_ORDER_USD > 100 || env.REAL_MM_MAX_POS_USD > 1000 || env.REAL_MM_DAILY_LOSS_USD > 200 || env.REAL_MAX_ORDER_USD > 100)) throw new Error("mainnet size caps: order <= $100, max position <= $1000, daily loss <= $200, signer per-order <= $100");
   const live = env.REAL_MM_LIVE === "true";
   const base = INDEXER[env.REAL_NETWORK];
   const binPath = env.REAL_EXEC_BIN ?? join(process.cwd(), "..", "..", "tools", "real-exec", "target", "release", process.platform === "win32" ? "real-exec.exe" : "real-exec");
